@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { normalizeCustomerSearchText } from "@/lib/customer-display"
 import { formatDateDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { getFreightReportForExport } from "./actions"
 import {
   GENERAL_CUSTOMER,
@@ -28,6 +28,7 @@ import {
 } from "./model"
 
 export function FreightReportClient({ report, customers }: { report: FreightReport; customers: FreightCustomer[] }) {
+  const { format: formatMoney, currency } = useOperatingMoney()
   const router = useRouter()
   const [filters, setFilters] = useState(report.filters)
   const [validationError, setValidationError] = useState("")
@@ -90,9 +91,9 @@ export function FreightReportClient({ report, customers }: { report: FreightRepo
       const { createFreightCSV, createFreightPDF, freightExportFilename } = await import("./exports")
       const filename = freightExportFilename(result.data, extension)
       if (extension === "pdf") {
-        createFreightPDF(result.data).save(filename)
+        createFreightPDF(result.data, currency).save(filename)
       } else {
-        const blob = new Blob([createFreightCSV(result.data)], { type: "text/csv;charset=utf-8;" })
+        const blob = new Blob([createFreightCSV(result.data, currency)], { type: "text/csv;charset=utf-8;" })
         const url = URL.createObjectURL(blob)
         const link = document.createElement("a")
         try {
@@ -114,10 +115,10 @@ export function FreightReportClient({ report, customers }: { report: FreightRepo
 
   const canDownload = !busy && !report.error && summary.invoiceCount > 0
   const cards = [
-    { label: "Total de flete facturado", value: formatRD(summary.totalShippingCents) },
+    { label: "Total de flete facturado", value: formatMoney(summary.totalShippingCents) },
     { label: "Facturas con flete", value: summary.invoiceCount.toLocaleString("es-DO") },
-    { label: "Flete en ventas al contado", value: formatRD(summary.cashShippingCents) },
-    { label: "Flete en ventas a crédito", value: formatRD(summary.creditShippingCents) },
+    { label: "Flete en ventas al contado", value: formatMoney(summary.cashShippingCents) },
+    { label: "Flete en ventas a crédito", value: formatMoney(summary.creditShippingCents) },
   ]
 
   return (
@@ -279,8 +280,8 @@ export function FreightReportClient({ report, customers }: { report: FreightRepo
                     <TableCell className="whitespace-nowrap">{formatDateDO(row.soldAt, { year: "numeric", month: "2-digit", day: "2-digit" })}</TableCell>
                     <TableCell className="font-medium">{row.invoiceCode}</TableCell>
                     <TableCell>{row.customerName}</TableCell><TableCell>{row.type === "CONTADO" ? "Contado" : "Crédito"}</TableCell>
-                    <TableCell className="text-right font-semibold whitespace-nowrap">{formatRD(row.shippingCents)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{formatRD(row.totalCents)}</TableCell>
+                    <TableCell className="text-right font-semibold whitespace-nowrap">{formatMoney(row.shippingCents)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{formatMoney(row.totalCents)}</TableCell>
                     <TableCell className="text-right">
                       <Button asChild size="sm" variant="secondary">
                         <Link href={`/api/print/sale/${encodeURIComponent(row.invoiceCode)}`} target="_blank" rel="noopener noreferrer"

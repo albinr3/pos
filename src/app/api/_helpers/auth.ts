@@ -1,5 +1,8 @@
 import { NextRequest } from "next/server"
 import { getCurrentUser, getClerkUserIdFromToken, getSubUserSession } from "@/lib/auth"
+import { matchesOperatingCurrency, readOperatingCurrencyHeader } from "@/lib/operating-currency"
+
+const currencyBootstrapPaths = new Set(["/api/auth/me", "/api/company-settings/operating-currency", "/api/company-settings"])
 
 /**
  * Helper para obtener el usuario actual desde un request
@@ -42,11 +45,23 @@ export async function getCurrentUserFromRequest(request: NextRequest) {
         id: session.userId,
         accountId: session.accountId,
       },
+      include: { account: { select: { operatingCurrency: true, operatingCurrencyRevision: true } } },
     })
     
     if (!user) {
       return null
     }
+    // Un cliente anterior al contrato puede leer la configuración, pero no operar con otra unidad.
+    const current = {
+      code: user.account?.operatingCurrency ?? "DOP",
+      revision: user.account?.operatingCurrencyRevision ?? 0,
+    }
+    const pathname = request.nextUrl.pathname
+    // El ajuste valida la revisión dentro de su transacción. Una revisión vencida
+    // debe devolver el conflicto de configuración, sin hacerse pasar por sesión expirada.
+    const isBootstrap = (currencyBootstrapPaths.has(pathname) && request.method === "GET") ||
+      (pathname === "/api/company-settings/operating-currency" && request.method === "PUT")
+    if (!isBootstrap && !matchesOperatingCurrency(current, readOperatingCurrencyHeader(request.headers))) return null
 
     return {
       id: user.id,

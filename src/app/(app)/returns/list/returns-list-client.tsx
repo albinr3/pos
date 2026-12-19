@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { toast } from "@/hooks/use-toast"
 import { formatCustomerName } from "@/lib/customer-display"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import type { CurrentUser } from "@/lib/auth"
 
 import { cancelReturn, listReturns } from "../actions"
@@ -21,6 +21,7 @@ import { cancelReturn, listReturns } from "../actions"
 type Return = Awaited<ReturnType<typeof listReturns>>[number]
 
 export function ReturnsListClient() {
+  const { format: formatMoney } = useOperatingMoney()
   const [returns, setReturns] = useState<Return[]>([])
   const [isLoading, startLoading] = useTransition()
   const [query, setQuery] = useState("")
@@ -174,7 +175,7 @@ export function ReturnsListClient() {
                         })}
                       </TableCell>
                       <TableCell>{r.user.name}</TableCell>
-                      <TableCell className="text-right">{formatRD(r.totalCents)}</TableCell>
+                      <TableCell className="text-right">{formatMoney(r.totalCents)}</TableCell>
                       <TableCell>
                         {r.cancelledAt ? (
                           <Badge variant="destructive">Cancelada</Badge>

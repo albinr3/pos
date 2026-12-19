@@ -38,6 +38,10 @@ function fixture(notes = null) {
   let created = 0
   const sale = { id: "sale", invoiceCode: "A-00001", type: "CONTADO", notes, soldAt: new Date("2026-11-02T16:00:00Z"), items: [], payments: [], customer: null, subtotalCents: 100, itbisCents: 0, totalCents: 100, salePricesIncludeItbis: true }
   const prisma = {
+    account: { findUnique: async ({ where }) => {
+      assert.equal(where.id, actor.accountId)
+      return { operatingCountry: "DO", operatingCurrency: "DOP", operatingCurrencyRevision: 0, operatingCurrencyLockedAt: null }
+    } },
     companySettings: { findFirst: async () => null },
     sale: {
       findMany: async ({ where }) => { assert.equal(where.accountId, actor.accountId); return [sale] },

@@ -3,6 +3,7 @@ import { cashRequest, resolveCashIdentity, CashControlError, type CashActor, typ
 import type { CashShift } from "@prisma/client"
 import { hasPermission, type PermissionKey } from "@/lib/permissions"
 import { documentLegs, legDelta, encodeCashResult, decodeCashResult } from "@/lib/cash-money"
+import { currencyConflictMessage, matchesOperatingCurrency } from "@/lib/operating-currency"
 
 const financialModels = new Set(["sale", "salePayment", "payment", "supplierPayment", "purchase", "operatingExpense", "return", "treasuryTransfer", "treasuryOpeningBalance"])
 const mutationNames = new Set(["create", "createMany", "update", "updateMany", "delete", "deleteMany", "upsert"])
@@ -14,9 +15,19 @@ async function lockAccount(tx: any, accountId: string) {
   // El mismo candado serializa activar, registrar y cerrar; evita ventas que entren después del conteo.
   // NO KEY UPDATE serializa estas operaciones y permite KEY SHARE de las claves foráneas
   // (por ejemplo, auditoría en otra conexión). FOR UPDATE bloquearía esas inserciones.
-  const accounts = await tx.$queryRaw`SELECT id, "deletionRequestedAt" FROM "Account" WHERE id = ${accountId} FOR NO KEY UPDATE`
+  const accounts = await tx.$queryRaw`SELECT id, "deletionRequestedAt", "operatingCurrency", "operatingCurrencyRevision" FROM "Account" WHERE id = ${accountId} FOR NO KEY UPDATE`
   // Una operación que esperaba el candado no puede entrar después de confirmar la baja.
   if (!accounts.length || accounts[0].deletionRequestedAt) throw new CashControlError("ACCOUNT_DELETING", "Esta cuenta está en proceso de eliminación", 403)
+  const scope = cashRequest.getStore()
+  const expected = scope?.operation ? scope.operation.operatingCurrency ?? scope.expectedOperatingCurrency : scope?.expectedOperatingCurrency
+  // Validar bajo el mismo candado que usa el ajuste de moneda, antes de afectar caja o inventario.
+  if (!scope?.discardingPendingOperation && (scope?.operation || expected !== undefined) && !matchesOperatingCurrency({
+    code: accounts[0].operatingCurrency ?? "DOP",
+    revision: accounts[0].operatingCurrencyRevision ?? 0,
+  }, expected)) {
+    throw new CashControlError("OPERATING_CURRENCY_CONFLICT", currencyConflictMessage, 409)
+  }
+  return accounts[0].operatingCurrency ?? "DOP"
 }
 async function rowsFor(tx: any, model: string, args: any): Promise<any[]> {
   return tx[model].findMany({ where: args.where ?? { id: { in: [] } }, ...(includes[model] ? { include: includes[model] } : {}) })
@@ -160,15 +171,15 @@ async function guardLifecycle(tx: any, model: string, action: string, args: any)
   if (cashRequest.getStore()?.maintenance) return tx[model][action](args)
   const rows = await tx[model].findMany({ where: args.where ?? { id: { in: [] } } })
   for (const row of rows) {
-    await lockAccount(tx, row.accountId)
+    const currency = await lockAccount(tx, row.accountId)
     if (model === "user" && (action.startsWith("delete") || args.data?.isActive === false || args.data?.canOperateCashShifts === false)) {
       const active = await tx.cashShift.count({ where: { accountId: row.accountId, cashierUserId: row.id, status: { in: ["OPEN", "CLOSING"] } } })
       if (active) throw new CashControlError("CASH_RESPONSIBLE_ACTIVE", "Cierra el turno antes de desactivar, eliminar o quitar permisos a su responsable")
     }
     if (model === "treasuryAccount") {
       const config = await tx.cashControl.findUnique({ where: { accountId: row.accountId } })
-      if (config?.treasuryAccountId === row.id && (action.startsWith("delete") || args.data?.isActive === false || (args.data?.type && args.data.type !== "CAJA") || (args.data?.currency && args.data.currency !== "DOP"))) {
-        throw new CashControlError("CASH_ACCOUNT_PROTECTED", "La caja controlada debe permanecer activa y en DOP")
+      if (config?.treasuryAccountId === row.id && (action.startsWith("delete") || args.data?.isActive === false || (args.data?.type && args.data.type !== "CAJA") || (args.data?.currency && args.data.currency !== currency))) {
+        throw new CashControlError("CASH_ACCOUNT_PROTECTED", `La caja controlada debe permanecer activa y en ${currency}`)
       }
     }
   }
@@ -222,7 +233,7 @@ export async function runCashTransaction(client: any, callback: (tx: any) => Pro
     if (operation) {
       const { actor, deviceHash } = await resolveCashIdentity()
       const controlScope = await currentScope(tx, actor.accountId)
-      if (controlScope.control) {
+      {
         if (operation.accountId !== actor.accountId || operation.userId !== actor.id) throw new CashControlError("CASH_ACTOR_MISMATCH", "Vuelve a iniciar sesión con el empleado que registró los pendientes", 403)
         const boundToShift = operation.cashShiftId !== null
         if ((boundToShift && (typeof operation.cashShiftId !== "string" || !operation.cashShiftId || !Number.isSafeInteger(operation.clientSequence) || operation.clientSequence === null || operation.clientSequence < 1)) || (!boundToShift && operation.clientSequence !== null) || typeof operation.clientOperationId !== "string" || !operation.clientOperationId || !scope.payloadHash) throw new CashControlError("CASH_OPERATION_INVALID", "Operación de caja inválida", 400)
@@ -234,14 +245,15 @@ export async function runCashTransaction(client: any, callback: (tx: any) => Pro
         }
         Object.assign(scope, { trustedActor: actor, deviceHash })
         if (boundToShift) {
-          if (!controlScope.control.enabled) throw new CashControlError("CASH_CONTROL_DISABLED", "El control de turnos fue desactivado. Conserva este pendiente para revisión")
+          if (!controlScope.control?.enabled) throw new CashControlError("CASH_CONTROL_DISABLED", "El control de turnos fue desactivado. Conserva este pendiente para revisión")
           requireActiveCashier(scope)
           if (scope.shift.id !== operation.cashShiftId || operation.clientSequence !== scope.shift.lastSequence + 1) throw new CashControlError("CASH_SEQUENCE_GAP", "Sincroniza los pendientes anteriores de este turno antes de continuar")
         }
-      } else throw new CashControlError("CASH_CONTROL_DISABLED", "El registro de esta operación no está disponible. Conserva el pendiente para revisión")
+      }
     }
     const result = await callback(wrapCashTransaction(tx))
-    if (operation && scope.control) {
+    // La idempotencia también protege ventas y cobros registrados sin control de turnos.
+    if (operation) {
       const actor = scope.trustedActor
       if (!actor) throw new CashControlError("AUTH_REQUIRED", "Falta la identidad del responsable", 401)
       await tx.cashOperation.create({ data: { accountId: actor.accountId, clientOperationId: operation.clientOperationId, payloadHash: scope.payloadHash!, cashShiftId: operation.cashShiftId, clientSequence: operation.clientSequence, userId: actor.id, response: encodeCashResult(result) } })

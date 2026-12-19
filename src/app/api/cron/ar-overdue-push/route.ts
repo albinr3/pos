@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { isDeviceNotRegistered, sendExpoPushNotifications } from "@/lib/expo-push"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { formatOperatingAmount } from "@/lib/operating-currency"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -38,14 +40,6 @@ function getStartOfTodayInCaracas() {
 function getCaracasDateKey() {
   const { year, month, day } = getCaracasDateParts()
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-}
-
-function formatCurrency(cents: number) {
-  return new Intl.NumberFormat("es-DO", {
-    style: "currency",
-    currency: "DOP",
-    minimumFractionDigits: 2,
-  }).format(cents / 100)
 }
 
 function normalizeNumber(value: number | bigint): number {
@@ -111,6 +105,7 @@ export async function GET(request: NextRequest) {
         accountsSkippedWithoutTokens += 1
         continue
       }
+      const currency = await getAccountOperatingCurrency(accountId)
 
       try {
         await prisma.pushNotificationLog.create({
@@ -129,7 +124,7 @@ export async function GET(request: NextRequest) {
         throw error
       }
 
-      const body = `Tienes ${overdueCount} cuentas vencidas por ${formatCurrency(overdueBalanceCents)}.`
+      const body = `Tienes ${overdueCount} cuentas vencidas por ${formatOperatingAmount(overdueBalanceCents, currency)}.`
       const results = await sendExpoPushNotifications(
         tokens.map((token) => ({
           to: token.expoPushToken,
@@ -142,6 +137,8 @@ export async function GET(request: NextRequest) {
             screen: "ARMenu",
             overdueCount,
             overdueBalanceCents,
+            operatingCurrency: currency.code,
+            operatingCurrencyRevision: currency.revision,
           },
         }))
       )

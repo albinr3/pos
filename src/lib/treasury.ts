@@ -1,6 +1,7 @@
 import type { Prisma, TreasuryAccount } from "@prisma/client"
 
 import { getRawPrismaClient, prisma } from "@/lib/db"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
 
 export type TreasuryMovementDirection = "IN" | "OUT"
 
@@ -53,7 +54,7 @@ export async function ensureDefaultTreasuryAccount(
       accountId,
       name: DEFAULT_CASH_ACCOUNT_NAME,
       type: "CAJA",
-      currency: "DOP",
+      currency: (await getAccountOperatingCurrency(accountId, db)).code,
       isActive: true,
       createdByUserId: createdByUserId ?? null,
     },

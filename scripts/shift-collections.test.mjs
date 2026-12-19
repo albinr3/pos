@@ -56,7 +56,10 @@ async function receiptHtml(movements) {
   const shift = { id: "saved-shift", cashierName: "Ana", openedAt: new Date("2026-11-01T12:00:00Z"), closedAt: new Date("2026-11-01T18:00:00Z"), openingCountedCents: 50000, openingDifferenceCents: 0, expectedClosingCents: 55000, countedClosingCents: 55000, closingDifferenceCents: 0, closingSnapshot: snapshot }
   const mocks = {
     "@/lib/auth": { getCurrentUser: async () => ({ accountId: "test" }) },
-    "@/lib/db": { prisma: { companySettings: { findUnique: async () => ({ name: "Negocio de prueba" }) } } },
+    "@/lib/db": { prisma: {
+      account: { findUnique: async () => ({ operatingCountry: "DO", operatingCurrency: "DOP", operatingCurrencyRevision: 0, operatingCurrencyLockedAt: null }) },
+      companySettings: { findUnique: async () => ({ name: "Negocio de prueba" }) },
+    } },
     "@/lib/cash-shifts": { getCashReceipt: async () => shift },
     "@/components/app/print-button": { PrintButton: () => null },
     "@/components/app/auto-print-on-load": { AutoPrintOnLoad: () => null },

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { getCurrentUser } from "@/lib/auth"
 import { hasPermission } from "@/lib/permissions"
 
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic"
 
 export default async function InventoryReportPage() {
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   const canViewCosts = user
     ? hasPermission(user, "canViewProductCosts", { allowAdminBypass: false })
     : false
@@ -41,7 +42,7 @@ export default async function InventoryReportPage() {
         <CardHeader>
           <CardTitle>
             {canViewCosts 
-              ? `Total de inventario en costo: ${formatRD(data.totalInventoryCostCents)} (${data.count} productos)`
+              ? `Total de inventario en costo: ${formatMoney(data.totalInventoryCostCents)} (${data.count} productos)`
               : `Inventario: ${data.count} productos`}
           </CardTitle>
           {canViewCosts && (
@@ -78,8 +79,8 @@ export default async function InventoryReportPage() {
                       <TableCell className="text-right">{product.stock}</TableCell>
                       {canViewCosts && (
                         <>
-                          <TableCell className="text-right">{formatRD(product.costCents)}</TableCell>
-                          <TableCell className="text-right font-medium">{formatRD(totalCostCents)}</TableCell>
+                          <TableCell className="text-right">{formatMoney(product.costCents)}</TableCell>
+                          <TableCell className="text-right font-medium">{formatMoney(totalCostCents)}</TableCell>
                         </>
                       )}
                     </TableRow>

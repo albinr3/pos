@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
+import { getCurrentUser } from "@/lib/auth"
 
 import { ReportDateRangeFilter } from "../filter-client"
 import { getOperatingExpensesReport } from "../actions"
@@ -16,6 +17,7 @@ export default async function OperatingExpensesReportPage({
 }) {
   const sp = await searchParams
   const data = await getOperatingExpensesReport({ from: sp.from, to: sp.to })
+  const formatMoney = await getOperatingMoneyFormatter((await getCurrentUser())?.accountId)
 
   return (
     <div className="grid gap-6">
@@ -33,7 +35,7 @@ export default async function OperatingExpensesReportPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Total: {formatRD(data.totalCents)} ({data.count} gastos)</CardTitle>
+          <CardTitle>Total: {formatMoney(data.totalCents)} ({data.count} gastos)</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="rounded-md border overflow-x-auto">
@@ -54,7 +56,7 @@ export default async function OperatingExpensesReportPage({
                     <TableCell className="font-medium">{item.description}</TableCell>
                     <TableCell>{item.category ?? "—"}</TableCell>
                     <TableCell>{item.user.name || item.user.username}</TableCell>
-                    <TableCell className="text-right">{formatRD(item.amountCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(item.amountCents)}</TableCell>
                   </TableRow>
                 ))}
 

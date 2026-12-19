@@ -1,3 +1,5 @@
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { parseOperatingAmount } from "@/lib/operating-currency"
 import { cashErrorResponse } from "@/lib/cash-http"
 import { NextRequest, NextResponse } from "next/server"
 import { PaymentMethod, SaleType } from "@prisma/client"
@@ -252,6 +254,7 @@ export async function PUT(
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
 
     const { id } = await params
     const body = (await request.json()) as UpdateSaleBody
@@ -319,7 +322,7 @@ export async function PUT(
     const items = requestItems.map((item) => ({
       productId: String(item.productId || ""),
       qty: Number(item.qty ?? item.quantity ?? 0),
-      unitPriceCents: Number(item.unitPriceCents ?? item.priceCents ?? Math.round((item.price || 0) * 100)),
+      unitPriceCents: Number(item.unitPriceCents ?? item.priceCents ?? parseOperatingAmount(item.price || 0, currency)),
       wasPriceOverridden: Boolean(item.wasPriceOverridden || false),
       recipeAdjustments: Array.isArray(item.recipeAdjustments)
         ? item.recipeAdjustments.map((adjustment) => ({
@@ -346,7 +349,7 @@ export async function PUT(
           method: parsePaymentMethod(split.method) || PaymentMethod.OTRO,
           amountCents:
             split.amountCents ??
-            (typeof split.amount === "number" ? Math.round(split.amount * 100) : 0),
+            (typeof split.amount === "number" ? parseOperatingAmount(split.amount, currency) : 0),
           transferBankName: split.transferBankName || null,
           treasuryAccountId: split.treasuryAccountId || null,
         }))

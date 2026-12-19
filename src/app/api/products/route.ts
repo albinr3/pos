@@ -1,3 +1,5 @@
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { operatingAmountToMajor, parseOperatingAmount } from "@/lib/operating-currency"
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUserFromRequest } from "../_helpers/auth"
 import { listProducts, upsertProduct } from "@/app/(app)/products/actions"
@@ -20,6 +22,7 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
 
     const searchParams = request.nextUrl.searchParams
     const query = searchParams.get("query") || undefined
@@ -35,9 +38,9 @@ export async function GET(request: NextRequest) {
       name: p.name,
       sku: p.sku,
       reference: p.reference,
-      price: p.priceCents / 100, // Convertir centavos a pesos
+      price: operatingAmountToMajor(p.priceCents, currency), // Convertir centavos a pesos
       priceCents: p.priceCents,
-      cost: p.costCents / 100,
+      cost: operatingAmountToMajor(p.costCents, currency),
       costCents: p.costCents,
       stock: typeof p.stock === "number" ? p.stock : p.stock?.toNumber?.() || 0,
       minStock: typeof p.minStock === "number" ? p.minStock : p.minStock?.toNumber?.() || 0,
@@ -84,6 +87,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
 
     const body = await request.json()
     if (hasValue(body.purchaseUnit) || hasValue(body.saleUnit)) {
@@ -118,9 +122,9 @@ export async function POST(request: NextRequest) {
           name: existing.name,
           sku: existing.sku,
           reference: existing.reference,
-          price: Number(existing.priceCents) / 100,
+          price: operatingAmountToMajor(Number(existing.priceCents), currency),
           priceCents: Number(existing.priceCents),
-          cost: Number(existing.costCents) / 100,
+          cost: operatingAmountToMajor(Number(existing.costCents), currency),
           costCents: Number(existing.costCents),
           stock: existing.stock instanceof Decimal ? existing.stock.toNumber() : Number(existing.stock),
           minStock: existing.minStock instanceof Decimal ? existing.minStock.toNumber() : Number(existing.minStock),
@@ -136,8 +140,8 @@ export async function POST(request: NextRequest) {
     }
     
     // Convertir precio de pesos a centavos si viene como número decimal
-    const priceCents = body.priceCents ?? (body.price ? Math.round(body.price * 100) : undefined)
-    const costCents = body.costCents ?? (body.cost ? Math.round(body.cost * 100) : undefined)
+    const priceCents = body.priceCents ?? (body.price ? parseOperatingAmount(body.price, currency) : undefined)
+    const costCents = body.costCents ?? (body.cost ? parseOperatingAmount(body.cost, currency) : undefined)
     let resolvedCategoryInternalId: string | null = null
     const normalizedSku = typeof body.sku === "string" ? body.sku.trim() : ""
 
@@ -241,9 +245,9 @@ export async function POST(request: NextRequest) {
       name: product.name,
       sku: product.sku,
       reference: product.reference,
-      price: Number(product.priceCents) / 100,
+      price: operatingAmountToMajor(Number(product.priceCents), currency),
       priceCents: Number(product.priceCents),
-      cost: Number(product.costCents) / 100,
+      cost: operatingAmountToMajor(Number(product.costCents), currency),
       costCents: Number(product.costCents),
       stock: product.stock instanceof Decimal ? product.stock.toNumber() : Number(product.stock),
       minStock: product.minStock instanceof Decimal ? product.minStock.toNumber() : Number(product.minStock),

@@ -116,6 +116,8 @@ export async function getSupplierPayment(actor: PurchaseActor, id: string) {
 export async function supplierPaymentOptions(actor: PurchaseActor) {
   if (!["canManagePurchases", "canRegisterSupplierPayments", "canAccessAccountsPayable"].some(p => hasPermission(actor, p as "canManagePurchases"))) throw new PurchaseError("FORBIDDEN", "Sin permiso para consultar opciones de pago", 403)
   const control = await prisma.cashControl.findUnique({ where: { accountId: actor.accountId }, select: { enabled: true, treasuryAccountId: true } })
-  const accounts = await prisma.treasuryAccount.findMany({ where: { accountId: actor.accountId, isActive: true, currency: "DOP" }, select: { id: true, name: true, type: true, currency: true }, orderBy: [{ name: "asc" }, { id: "asc" }] })
+  const { code } = await getAccountOperatingCurrency(actor.accountId)
+  const accounts = await prisma.treasuryAccount.findMany({ where: { accountId: actor.accountId, isActive: true, currency: code }, select: { id: true, name: true, type: true, currency: true }, orderBy: [{ name: "asc" }, { id: "asc" }] })
   return { methods: ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"], accounts: accounts.map(a => ({ ...a, cashControlEnabled: control?.enabled ?? false, cashControlled: control?.treasuryAccountId === a.id })) }
 }
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"

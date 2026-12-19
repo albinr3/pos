@@ -1,5 +1,8 @@
 "use server"
 
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { parseOperatingAmount } from "@/lib/operating-currency"
+
 import { finalizeAccountOnboardingTx, withOnboardingTransaction } from "@/lib/account-onboarding"
 
 import { randomUUID } from "crypto"
@@ -1707,6 +1710,7 @@ export async function revertInventoryBulkOperation(input: { operationId: string;
 export async function importProductsChunk(input: BulkProductImportChunkInput): Promise<BulkProductImportChunkResult> {
   const user = (input.user as CurrentUser | null | undefined) ?? await getCurrentUser()
   if (!user) throw new Error("No autenticado")
+  const currency = await getAccountOperatingCurrency(user.accountId)
 
   if (!user.canEditProducts && !user.isOwner) {
     throw new Error("No tienes permiso para importar productos")
@@ -1889,14 +1893,14 @@ export async function importProductsChunk(input: BulkProductImportChunkInput): P
         }
 
         if (hasPrice && priceValue !== null) {
-          const priceCents = Math.round(priceValue * 100)
+          const priceCents = parseOperatingAmount(priceValue, currency)
           if (priceCents !== Number(existing.priceCents) && !user.canOverridePrice && !user.isOwner) {
             throw new Error("No tienes permiso para modificar el precio del producto")
           }
         }
 
-        const nextPriceCents = hasPrice && priceValue !== null ? Math.round(priceValue * 100) : Number(existing.priceCents)
-        const nextCostCents = hasCost && costValue !== null ? Math.round(costValue * 100) : Number(existing.costCents)
+        const nextPriceCents = hasPrice && priceValue !== null ? parseOperatingAmount(priceValue, currency) : Number(existing.priceCents)
+        const nextCostCents = hasCost && costValue !== null ? parseOperatingAmount(costValue, currency) : Number(existing.costCents)
         const nextItbisRateBp = hasItbis && itbisRateBp !== null ? itbisRateBp : Number(existing.itbisRateBp)
 
         const nextMinStock = hasMinStock && minStockValue !== null
@@ -2046,8 +2050,8 @@ export async function importProductsChunk(input: BulkProductImportChunkInput): P
             reference: reference || null,
             supplierId,
             categoryId,
-            priceCents: Math.round(priceValue * 100),
-            costCents: Math.round(costValue * 100),
+            priceCents: parseOperatingAmount(priceValue, currency),
+            costCents: parseOperatingAmount(costValue, currency),
             itbisRateBp: itbisRateBp ?? 1800,
             stock: initialStock,
             minStock,

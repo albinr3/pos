@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
 import { DownloadReceiptPdfButton } from "@/components/app/download-receipt-pdf-button"
 import { PrintButton } from "@/components/app/print-button"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatCustomerName } from "@/lib/customer-display"
 
 // Evitar prerender durante el build
@@ -34,6 +34,7 @@ export default async function ReturnReceiptPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, returnRecord] = await Promise.all([
@@ -153,9 +154,9 @@ export default async function ReturnReceiptPage({
             </div>
             <div className="flex justify-between text-[11px] text-gray-600">
               <span>
-                {decimalToNumber(item.qty)} x {formatRD(item.unitPriceCents)}
+                {decimalToNumber(item.qty)} x {formatMoney(item.unitPriceCents)}
               </span>
-              <span>{formatRD(item.lineTotalCents)}</span>
+              <span>{formatMoney(item.lineTotalCents)}</span>
             </div>
           </div>
         ))}
@@ -165,26 +166,26 @@ export default async function ReturnReceiptPage({
         {returnRecord.discountTotalCents > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Descuento ({(returnRecord.discountPercentBp / 100).toFixed(2)}%):</span>
-            <span>-{formatRD(returnRecord.discountTotalCents)}</span>
+            <span>-{formatMoney(returnRecord.discountTotalCents)}</span>
           </div>
         )}
         <div className="flex justify-between">
           <span>Subtotal:</span>
-          <span>{formatRD(returnRecord.subtotalCents)}</span>
+          <span>{formatMoney(returnRecord.subtotalCents)}</span>
         </div>
         <div className="flex justify-between">
           <span>{itbisLabel}:</span>
-          <span>{formatRD(returnRecord.itbisCents)}</span>
+          <span>{formatMoney(returnRecord.itbisCents)}</span>
         </div>
         {returnRecord.legalTipCents > 0 && (
           <div className="flex justify-between">
             <span>Propina legal devuelta:</span>
-            <span>{formatRD(returnRecord.legalTipCents)}</span>
+            <span>{formatMoney(returnRecord.legalTipCents)}</span>
           </div>
         )}
         <div className="mt-1 flex justify-between border-t border-dashed pt-1 text-[14px] font-bold">
           <span>TOTAL:</span>
-          <span>{formatRD(returnRecord.totalCents)}</span>
+          <span>{formatMoney(returnRecord.totalCents)}</span>
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { DownloadReceiptPdfButton } from "@/components/app/download-receipt-pdf-button"
 import { PrintButton } from "@/components/app/print-button"
@@ -41,6 +41,7 @@ export default async function PurchaseReceiptPage({
   const { prisma } = await import("@/lib/db")
 
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, purchase] = await Promise.all([
@@ -131,7 +132,7 @@ export default async function PurchaseReceiptPage({
           <span className="font-semibold">Proveedor:</span> {purchase.supplierName || "Sin proveedor"}
         </div>
         <div><span className="font-semibold">Condición:</span> {purchase.type === "CREDITO" ? "Crédito" : "Contado"}</div>
-        {purchase.type === "CREDITO" && purchase.payable && <div><div>Abonado actual: {formatRD(purchase.cancelledAt ? 0 : purchase.totalCents - purchase.payable.balanceCents)}</div><div>Pendiente actual: {formatRD(purchase.cancelledAt ? 0 : purchase.payable.balanceCents)}</div><div>Vencimiento: {purchase.payable.dueDate.toISOString().slice(0, 10)}</div></div>}
+        {purchase.type === "CREDITO" && purchase.payable && <div><div>Abonado actual: {formatMoney(purchase.cancelledAt ? 0 : purchase.totalCents - purchase.payable.balanceCents)}</div><div>Pendiente actual: {formatMoney(purchase.cancelledAt ? 0 : purchase.payable.balanceCents)}</div><div>Vencimiento: {purchase.payable.dueDate.toISOString().slice(0, 10)}</div></div>}
         {purchase.paymentMethod && (
           <div className="mt-1">
             <span className="font-semibold">Pago:</span> {formatPaymentWithBank(purchase.paymentMethod)}
@@ -150,9 +151,9 @@ export default async function PurchaseReceiptPage({
               </div>
               <div className="mt-1 flex justify-between">
                 <span>
-                  {qty} x {formatRD(item.unitCostCents)}
+                  {qty} x {formatMoney(item.unitCostCents)}
                 </span>
-                <span className="font-semibold">{formatRD(item.lineTotalCents)}</span>
+                <span className="font-semibold">{formatMoney(item.lineTotalCents)}</span>
               </div>
               {item.discountPercentBp > 0 && (
                 <div className="mt-1 flex justify-between text-[14px] text-neutral-700">
@@ -169,16 +170,16 @@ export default async function PurchaseReceiptPage({
         {discountCents > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Descuento</span>
-            <span>-{formatRD(discountCents)}</span>
+            <span>-{formatMoney(discountCents)}</span>
           </div>
         )}
         <div className="flex justify-between">
           <span>Subtotal</span>
-          <span>{formatRD(subtotalCents)}</span>
+          <span>{formatMoney(subtotalCents)}</span>
         </div>
         <div className="flex justify-between border-t border-dashed pt-2 text-[18px] font-bold">
           <span>TOTAL</span>
-          <span>{formatRD(purchase.totalCents)}</span>
+          <span>{formatMoney(purchase.totalCents)}</span>
         </div>
       </div>
 

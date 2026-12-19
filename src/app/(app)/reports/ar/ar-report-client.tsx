@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { useRouter } from "next/navigation"
 import { dateKeyDO, formatDateDO, formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -77,6 +77,7 @@ export function ARReportClient({
   customers: Customer[]
   initialFilters: ARFilters
 }) {
+  const { format: formatMoney } = useOperatingMoney()
   const router = useRouter()
   const [isExporting, setIsExporting] = useState(false)
   const [isExportingPDF, setIsExportingPDF] = useState(false)
@@ -160,8 +161,8 @@ export function ARReportClient({
       doc.setFont("helvetica", "normal")
       yPos += 5
       doc.text(`Total Facturas: ${data.stats.totalItems}`, 14, yPos)
-      doc.text(`Total Pendiente: ${formatRD(data.stats.totalPendiente)}`, 70, yPos)
-      doc.text(`Total Vencido: ${formatRD(data.stats.totalVencido)}`, 130, yPos)
+      doc.text(`Total Pendiente: ${formatMoney(data.stats.totalPendiente)}`, 70, yPos)
+      doc.text(`Total Vencido: ${formatMoney(data.stats.totalVencido)}`, 130, yPos)
       yPos += 5
       doc.text(`Facturas Vencidas: ${data.stats.countVencidas}`, 14, yPos)
 
@@ -177,8 +178,8 @@ export function ARReportClient({
           ar.sale.invoiceCode,
           formatDateDO(ar.sale.soldAt),
           ar.customer.name.substring(0, 20),
-          formatRD(ar.totalCents),
-          formatRD(ar.balanceCents),
+          formatMoney(ar.totalCents),
+          formatMoney(ar.balanceCents),
           ar.status,
           ar.dueDate && diasVencido > 0 ? `${diasVencido}d` : "-",
         ]
@@ -262,13 +263,13 @@ export function ARReportClient({
         <Card className="p-4">
           <div className="text-sm text-neutral-500">Total Pendiente</div>
           <div className="text-2xl font-bold text-orange-600">
-            {formatRD(initialData.stats.totalPendiente)}
+            {formatMoney(initialData.stats.totalPendiente)}
           </div>
         </Card>
         <Card className="p-4">
           <div className="text-sm text-neutral-500">Total Vencido</div>
           <div className="text-2xl font-bold text-red-600">
-            {formatRD(initialData.stats.totalVencido)}
+            {formatMoney(initialData.stats.totalVencido)}
           </div>
         </Card>
         <Card className="p-4">
@@ -294,7 +295,7 @@ export function ARReportClient({
                   </span>
                   <span className="ml-2 text-sm text-neutral-500">({debtor.invoiceCount} facturas)</span>
                 </div>
-                <div className="font-bold text-red-600">{formatRD(debtor.balance)}</div>
+                <div className="font-bold text-red-600">{formatMoney(debtor.balance)}</div>
               </div>
             ))}
           </div>
@@ -441,10 +442,10 @@ export function ARReportClient({
                           <div className="text-xs text-neutral-500">{ar.customer.phone}</div>
                         )}
                       </td>
-                      <td className="p-3 text-right font-medium">{formatRD(ar.totalCents)}</td>
-                      <td className="p-3 text-right text-green-600">{formatRD(totalPagado)}</td>
+                      <td className="p-3 text-right font-medium">{formatMoney(ar.totalCents)}</td>
+                      <td className="p-3 text-right text-green-600">{formatMoney(totalPagado)}</td>
                       <td className="p-3 text-right">
-                        <div className="font-bold text-orange-600">{formatRD(ar.balanceCents)}</div>
+                        <div className="font-bold text-orange-600">{formatMoney(ar.balanceCents)}</div>
                       </td>
                       <td className="p-3">
                         <span className={`text-sm font-semibold ${

@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PriceInput } from "@/components/app/price-input"
-import { toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { useToast } from "@/hooks/use-toast"
 import { createExpressProduct } from "../actions"
 
@@ -20,6 +20,7 @@ function parseStock(value: string) {
 }
 
 export function ProductExpressClient({ itbisRateBp }: { itbisRateBp: number }) {
+  const { parse: toMinor } = useOperatingMoney()
   const router = useRouter()
   const { toast } = useToast()
   const [isPending, startTransition] = useTransition()
@@ -33,7 +34,7 @@ export function ProductExpressClient({ itbisRateBp }: { itbisRateBp: number }) {
   const costCents = useMemo(() => {
     const trimmed = costInput.trim()
     if (!trimmed) return null
-    return toCents(trimmed.replace(",", "."))
+    return toMinor(trimmed.replace(",", "."))
   }, [costInput])
 
   const canSubmit = name.trim().length > 0 && priceCents > 0 && !isPending

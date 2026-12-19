@@ -10,7 +10,8 @@ import { CashShiftDayNotice } from "@/components/app/cash-shift-day-notice"
 import { ShiftCollectionsSummary } from "@/components/app/shift-collections-summary"
 import { ShiftReportButton } from "@/components/app/shift-report-button"
 import type { CashContext } from "@/lib/cash-offline"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
 import { formatDateTimeDO } from "@/lib/date-time"
 import { getPaymentMethodLabel } from "@/lib/payment-methods"
 
@@ -19,6 +20,7 @@ type CountProps = { counted: number; note: string; onCountChange: (value: number
 type Props = CountProps & { context: CashContext; provisionalClose: boolean; revealClosingRef: RefObject<string | null>; busy: boolean; pendingCount: number; manualPending: boolean; actions: Actions }
 
 function CashCount({ counted, note, onCountChange, onNoteChange, expected, busy, mode, ready = true, onSubmit, reportButton }: CountProps & { expected: number; busy: boolean; mode: "open" | "close" | "emergency"; ready?: boolean; onSubmit: () => void; reportButton?: React.ReactNode }) {
+  const { format: formatMoney } = useOperatingMoney()
   const [entered, setEntered] = useState(false)
   const difference = counted - expected
   const needsReason = difference !== 0 || mode === "emergency"
@@ -31,12 +33,12 @@ function CashCount({ counted, note, onCountChange, onNoteChange, expected, busy,
     </div>
     <div className="grid gap-2">
       <Label htmlFor="cash-shift-counted">¿Cuánto efectivo {mode === "open" ? "recibes" : "hay en la caja"}?</Label>
-      <PriceInput id="cash-shift-counted" valueCents={counted} onChangeCents={value => { onCountChange(value); setEntered(true) }} disabled={busy} maxCents={2147483647} className="h-14 rounded-xl text-2xl font-semibold tabular-nums md:text-2xl" />
+      <PriceInput id="cash-shift-counted" valueCents={counted} onChangeCents={value => { onCountChange(value); setEntered(true) }} disabled={busy} maxCents={MAX_OPERATING_MINOR_AMOUNT} className="h-14 rounded-xl text-2xl font-semibold tabular-nums md:text-2xl" />
       <p className="text-xs text-muted-foreground">Escribe el total que contaste. Usa 0 solo si la caja está vacía.</p>
     </div>
     {/* El cero inicial no es un conteo: no mostrar un faltante antes de que el cajero escriba su monto. */}
     <div aria-live="polite" className={`rounded-xl p-3 text-sm ${!entered ? "bg-muted/50 text-muted-foreground" : difference === 0 ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"}`}>
-      {!entered ? "Cuando escribas tu conteo, te mostraremos si coincide con el efectivo esperado." : difference === 0 ? <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" /><span><strong>El efectivo cuadra.</strong> El conteo coincide con el efectivo esperado.</span></div> : <><p className="font-semibold">{difference < 0 ? "Faltan" : "Sobran"} {formatRD(Math.abs(difference))}</p><p className="mt-1">Revisa el conteo una vez más. Si el monto es correcto, explica la diferencia para continuar.</p></>}
+      {!entered ? "Cuando escribas tu conteo, te mostraremos si coincide con el efectivo esperado." : difference === 0 ? <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" /><span><strong>El efectivo cuadra.</strong> El conteo coincide con el efectivo esperado.</span></div> : <><p className="font-semibold">{difference < 0 ? "Faltan" : "Sobran"} {formatMoney(Math.abs(difference))}</p><p className="mt-1">Revisa el conteo una vez más. Si el monto es correcto, explica la diferencia para continuar.</p></>}
     </div>
     {(mode === "emergency" || entered && needsReason) && <div className="grid gap-2"><Label htmlFor="cash-count-note">{mode === "emergency" ? "¿Por qué debe cerrarse sin el responsable?" : "¿Por qué hay una diferencia?"}</Label><Input id="cash-count-note" value={note} onChange={event => onNoteChange(event.target.value)} disabled={busy} placeholder="Describe lo que ocurrió" /><p className="text-xs text-muted-foreground">El motivo quedará guardado junto con este {mode === "open" ? "conteo de apertura" : "cierre"}.</p></div>}
     <Button type="submit" className="h-11 rounded-xl sm:w-fit" variant={mode === "emergency" ? "destructive" : "default"} disabled={!canSubmit}>{busy ? "Guardando…" : mode === "open" ? "Abrir mi turno" : mode === "emergency" ? "Confirmar cierre excepcional" : "Confirmar cierre y entregar caja"}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Button>
@@ -45,6 +47,7 @@ function CashCount({ counted, note, onCountChange, onNoteChange, expected, busy,
 }
 
 export function CashShiftWorkspace({ context, provisionalClose, revealClosingRef, busy, pendingCount, manualPending, actions, ...count }: Props) {
+  const { format: formatMoney, currency } = useOperatingMoney()
   const closingSectionRef = useRef<HTMLDivElement>(null)
   const shift = context.activeShift
   const owns = Boolean(shift?.isMine && shift.isDevice)
@@ -82,15 +85,15 @@ export function CashShiftWorkspace({ context, provisionalClose, revealClosingRef
 
     {shift && <CashShiftDayNotice openedAt={shift.openedAt} closing={closing} />}
 
-    {shift && canRead && <ShiftCollectionsSummary collections={context.collectionsByMethod} unavailableMessage="Actualiza el turno para consultar los importes." />}
+    {shift && canRead && <ShiftCollectionsSummary currency={currency} collections={context.collectionsByMethod} unavailableMessage="Actualiza el turno para consultar los importes." />}
 
     {canRead && <section aria-label={shift ? "Efectivo para entregar" : "Efectivo esperado al recibir"} className="grid gap-3">
       {shift && <div><h3 className="font-semibold">Efectivo para entregar</h3><p className="mt-1 text-sm text-muted-foreground">Incluye el fondo de apertura y las entradas y salidas de efectivo.</p></div>}
       <div className={`grid gap-3 ${shift ? "grid-cols-2 lg:grid-cols-3" : ""}`}>
-        <div className={`grid content-center gap-2 rounded-2xl border border-purple-primary/15 bg-purple-primary/5 p-5 ${shift ? "col-span-2 lg:col-span-1" : ""}`}><p className="text-sm font-medium">{shift ? "Lo que debe haber en efectivo" : "Efectivo esperado al recibir"}</p><p className="break-words text-3xl font-bold tracking-tight text-purple-primary tabular-nums dark:text-purple-300 sm:text-4xl">{formatRD(expected)}</p><p className="text-xs text-muted-foreground">{shift ? "Este es el dinero físico que deberías tener ahora en la caja." : "Compara este monto con los billetes y monedas que recibes."}</p></div>
+        <div className={`grid content-center gap-2 rounded-2xl border border-purple-primary/15 bg-purple-primary/5 p-5 ${shift ? "col-span-2 lg:col-span-1" : ""}`}><p className="text-sm font-medium">{shift ? "Lo que debe haber en efectivo" : "Efectivo esperado al recibir"}</p><p className="break-words text-3xl font-bold tracking-tight text-purple-primary tabular-nums dark:text-purple-300 sm:text-4xl">{formatMoney(expected)}</p><p className="text-xs text-muted-foreground">{shift ? "Este es el dinero físico que deberías tener ahora en la caja." : "Compara este monto con los billetes y monedas que recibes."}</p></div>
         {shift && opening != null && <>
-          <div className="grid min-w-0 content-center gap-2 rounded-2xl border p-4 sm:p-5"><p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowDownLeft className="h-4 w-4 shrink-0" aria-hidden="true" />Recibiste al abrir</p><p className="break-words text-xl font-semibold tabular-nums sm:text-2xl">{formatRD(opening)}</p><p className="text-xs text-muted-foreground">El efectivo con el que comenzaste este turno.</p></div>
-          <div className="grid min-w-0 content-center gap-2 rounded-2xl border p-4 sm:p-5"><p className="text-sm text-muted-foreground">Movimiento de efectivo del turno</p><p className="break-words text-xl font-semibold tabular-nums sm:text-2xl">{net > 0 ? "+" : ""}{formatRD(net)}</p><p className="text-xs text-muted-foreground">Entradas menos salidas, sin incluir el dinero que recibiste al abrir.</p></div>
+          <div className="grid min-w-0 content-center gap-2 rounded-2xl border p-4 sm:p-5"><p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowDownLeft className="h-4 w-4 shrink-0" aria-hidden="true" />Recibiste al abrir</p><p className="break-words text-xl font-semibold tabular-nums sm:text-2xl">{formatMoney(opening)}</p><p className="text-xs text-muted-foreground">El efectivo con el que comenzaste este turno.</p></div>
+          <div className="grid min-w-0 content-center gap-2 rounded-2xl border p-4 sm:p-5"><p className="text-sm text-muted-foreground">Movimiento de efectivo del turno</p><p className="break-words text-xl font-semibold tabular-nums sm:text-2xl">{net > 0 ? "+" : ""}{formatMoney(net)}</p><p className="text-xs text-muted-foreground">Entradas menos salidas, sin incluir el dinero que recibiste al abrir.</p></div>
         </>}
       </div>
     </section>}
@@ -109,7 +112,7 @@ export function CashShiftWorkspace({ context, provisionalClose, revealClosingRef
     {!shift && context.canOperate && <CashCount {...count} expected={expected ?? 0} busy={busy} mode="open" onSubmit={actions.open} />}
     {!shift && !context.canOperate && <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">No hay un turno abierto. Para abrir el tuyo, solicita al dueño el permiso de operar la caja.</p>}
 
-    {context.breakdown.length > 0 && <details className="group rounded-xl border"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-medium">Ver detalle por cuenta y forma de pago<ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" /></summary><div className="grid gap-2 border-t px-4 py-3 text-sm">{closing && opening != null && <p className="rounded-lg bg-muted/40 p-3">Recibiste {formatRD(opening)} al abrir. El movimiento de efectivo del turno fue de {formatRD(net)}.</p>}<p className="mb-1 text-xs text-muted-foreground">Entradas menos salidas de este turno. Las tarjetas y transferencias no forman parte del efectivo que debes contar.</p>{context.breakdown.map((item, index) => <div key={index} className="flex flex-wrap justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2"><span>{item.accountName} · {item.method ? getPaymentMethodLabel(item.method) : "Entradas y salidas de dinero"}</span><strong className="tabular-nums">{formatRD(item.totalCents)}</strong></div>)}</div></details>}
+    {context.breakdown.length > 0 && <details className="group rounded-xl border"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-medium">Ver detalle por cuenta y forma de pago<ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" /></summary><div className="grid gap-2 border-t px-4 py-3 text-sm">{closing && opening != null && <p className="rounded-lg bg-muted/40 p-3">Recibiste {formatMoney(opening)} al abrir. El movimiento de efectivo del turno fue de {formatMoney(net)}.</p>}<p className="mb-1 text-xs text-muted-foreground">Entradas menos salidas de este turno. Las tarjetas y transferencias no forman parte del efectivo que debes contar.</p>{context.breakdown.map((item, index) => <div key={index} className="flex flex-wrap justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2"><span>{item.accountName} · {item.method ? getPaymentMethodLabel(item.method) : "Entradas y salidas de dinero"}</span><strong className="tabular-nums">{formatMoney(item.totalCents)}</strong></div>)}</div></details>}
 
     {context.isOwner && shift && !owns && <details className="rounded-xl border p-4"><summary className="cursor-pointer text-sm font-medium">Opciones del dueño</summary><div className="mt-4 grid gap-3">
       <p className="text-sm text-muted-foreground">Usa el cierre excepcional solo si el responsable no puede cerrar su turno. Debes contar el efectivo y explicar el motivo.</p><CashCount {...count} expected={expected ?? 0} busy={busy} mode="emergency" onSubmit={actions.emergency} />

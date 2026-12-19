@@ -9,6 +9,7 @@ import type { OurFileRouter } from "@/app/api/uploadthing/core"
 import type { UserRole } from "@prisma/client"
 
 import { Button } from "@/components/ui/button"
+import { useOperatingCurrency } from "@/components/app/operating-currency-provider"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,18 +18,8 @@ import { Switch } from "@/components/ui/switch"
 import { toast } from "@/hooks/use-toast"
 import { useOnlineStatus } from "@/hooks/use-online-status"
 import { getPendingCounts } from "@/lib/indexed-db"
-import { markCacheSynced } from "@/lib/auto-sync"
+import { syncCacheData } from "@/lib/auto-sync"
 import { syncPendingData } from "@/lib/sync-manager"
-import {
-  syncProductsToIndexedDB,
-  syncCustomersToIndexedDB,
-  syncARToIndexedDB,
-} from "@/app/(app)/sync/actions"
-import {
-  saveProductsCache,
-  saveCustomersCache,
-  saveARCache,
-} from "@/lib/indexed-db"
 
 import { getSettings, updateLabelSizes, updateSalesSettings, updateReceiptSettings, updatePurchasePricingSettings, updatePrintFormats, updateShiftReportPrintFormat, updateSalePriceTaxMode, updateLegalTipSetting } from "./actions"
 import { updateCompanyInfo } from "./company-actions"
@@ -60,6 +51,7 @@ function parseLastSyncDay(raw: string | null) {
 }
 
 type Props = {
+  currencySection?: React.ReactNode
   currentUserId: string
   isOwner: boolean
   role: UserRole
@@ -68,7 +60,8 @@ type Props = {
   canManageSettings: boolean
 }
 
-export function SettingsClient({ currentUserId, isOwner, role, canManageUsers, canViewAuditLogs, canManageSettings }: Props) {
+export function SettingsClient({ currencySection, currentUserId, isOwner, role, canManageUsers, canViewAuditLogs, canManageSettings }: Props) {
+  const currency = useOperatingCurrency()
   const searchParams = useSearchParams()
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
@@ -177,29 +170,8 @@ export function SettingsClient({ currentUserId, isOwner, role, canManageUsers, c
 
     setIsPreloading(true)
     try {
-      const [productsData, customersData, arData] = await Promise.all([
-        syncProductsToIndexedDB(),
-        syncCustomersToIndexedDB(),
-        syncARToIndexedDB(),
-      ])
+      if (!await syncCacheData({ force: true })) throw new Error("La sesión cambió. Selecciona a tu usuario antes de precargar los datos.")
 
-      // Preventivo: una sesión vencida no equivale a una lista vacía; conservar
-      // todos los stores offline y pedir autenticación sin provocar un 500.
-      if (productsData === null || customersData === null || arData === null) {
-        toast({
-          title: "Sesión no disponible",
-          description: "Selecciona tu usuario nuevamente para pre-cargar los datos.",
-          variant: "destructive",
-        })
-        return
-      }
-
-      await Promise.all([
-        saveProductsCache(productsData),
-        saveCustomersCache(customersData),
-        saveARCache(arData),
-      ])
-      markCacheSynced()
       setLastPreloadDay(formatDateKey(new Date()))
 
       toast({
@@ -350,6 +322,7 @@ export function SettingsClient({ currentUserId, isOwner, role, canManageUsers, c
               Guardar empresa
             </Button>
           </div>
+          {currencySection && <><Separator />{currencySection}</>}
         </CardContent>
       </Card>
 
@@ -561,6 +534,7 @@ export function SettingsClient({ currentUserId, isOwner, role, canManageUsers, c
               <option value="grid">Imágenes (cuadrícula con fotos)</option>
             </select>
           </div>
+          {currency.country === "DO" && <>
           <div className="flex items-center justify-between rounded-lg border p-4">
             <div className="space-y-0.5">
               <Label className="text-base">Precio de venta incluye ITBIS</Label>
@@ -635,6 +609,7 @@ export function SettingsClient({ currentUserId, isOwner, role, canManageUsers, c
           </div>
 
 
+          </>}
           <div className="grid gap-2">
             <Label>% ganancia por defecto en compras</Label>
             <div className="flex items-center gap-2">

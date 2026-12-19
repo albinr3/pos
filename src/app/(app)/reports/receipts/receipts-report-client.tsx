@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { dateKeyDO, formatDateDO, formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -78,6 +78,7 @@ export function ReceiptsReportClient({
   customers: Customer[]
   initialFilters: ReceiptFilters
 }) {
+  const { format: formatMoney } = useOperatingMoney()
   const router = useRouter()
   const [isExporting, setIsExporting] = useState(false)
   const [isExportingPDF, setIsExportingPDF] = useState(false)
@@ -179,7 +180,7 @@ export function ReceiptsReportClient({
       doc.setFont("helvetica", "normal")
       yPos += 5
       doc.text(`Total Recibos: ${data.stats.totalPayments}`, 14, yPos)
-      doc.text(`Monto Total: ${formatRD(data.stats.totalAmount)}`, 80, yPos)
+      doc.text(`Monto Total: ${formatMoney(data.stats.totalAmount)}`, 80, yPos)
       doc.text(`Cancelados: ${data.stats.cancelledPayments}`, 140, yPos)
 
       // Tabla de recibos
@@ -190,7 +191,7 @@ export function ReceiptsReportClient({
         formatDateDO(p.paidAt),
         `#${p.ar.customer.visualId} ${p.ar.customer.name}`.substring(0, 25),
         p.ar.sale.invoiceCode,
-        formatRD(p.amountCents),
+        formatMoney(p.amountCents),
         formatPaymentWithBank(p.method, p.transferBankName),
         p.user.name.substring(0, 15),
         p.cancelledAt ? "CANCELADO" : "ACTIVO",
@@ -283,7 +284,7 @@ export function ReceiptsReportClient({
         <Card className="p-4">
           <div className="text-sm text-neutral-500">Monto Total</div>
           <div className="text-2xl font-bold text-green-600">
-            {formatRD(initialData.stats.totalAmount)}
+            {formatMoney(initialData.stats.totalAmount)}
           </div>
         </Card>
         <Card className="p-4">
@@ -295,7 +296,7 @@ export function ReceiptsReportClient({
         <Card className="p-4">
           <div className="text-sm text-neutral-500">Monto Cancelado</div>
           <div className="text-2xl font-bold text-red-600">
-            {formatRD(initialData.stats.cancelledAmount)}
+            {formatMoney(initialData.stats.cancelledAmount)}
           </div>
         </Card>
       </div>
@@ -308,7 +309,7 @@ export function ReceiptsReportClient({
             {Object.entries(initialData.stats.byMethod).map(([method, data]) => (
               <div key={method} className="rounded border p-3">
                 <div className="text-sm font-medium">{method}</div>
-                <div className="text-lg font-bold">{formatRD(data.total)}</div>
+                <div className="text-lg font-bold">{formatMoney(data.total)}</div>
                 <div className="text-xs text-neutral-500">{data.count} recibos</div>
               </div>
             ))}
@@ -466,7 +467,7 @@ export function ReceiptsReportClient({
                       <div className="font-mono text-sm">{payment.ar.sale.invoiceCode}</div>
                     </td>
                     <td className="p-3 text-right">
-                      <div className="font-semibold">{formatRD(payment.amountCents)}</div>
+                      <div className="font-semibold">{formatMoney(payment.amountCents)}</div>
                       {payment.note && (
                         <div className="text-xs text-neutral-500">{payment.note}</div>
                       )}

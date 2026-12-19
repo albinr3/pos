@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateDO } from "@/lib/date-time"
-import { calcDiscountedLineTotalsByTaxMode, formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { calcDiscountedLineTotalsByTaxMode } from "@/lib/money"
 import { formatCustomerName } from "@/lib/customer-display"
 import {
   CREATE_TREASURY_ACCOUNT_OPTION_VALUE,
@@ -45,6 +46,7 @@ type ReturnItem = {
 }
 
 export function ReturnsClient() {
+  const { format: formatMoney } = useOperatingMoney()
   const router = useRouter()
   const [saleSearchQuery, setSaleSearchQuery] = useState("")
   const [saleSearchResults, setSaleSearchResults] = useState<SaleSearchResult[]>([])
@@ -235,7 +237,7 @@ export function ReturnsClient() {
     if (exceedsCreditLimit && maxReturnCents !== null) {
       toast({
         title: "Monto excedido",
-        description: `La devolución no puede exceder el balance pendiente (${formatRD(maxReturnCents)})`,
+        description: `La devolución no puede exceder el balance pendiente (${formatMoney(maxReturnCents)})`,
       })
       return
     }
@@ -347,7 +349,7 @@ export function ReturnsClient() {
                         <TableCell className="font-medium">{sale.invoiceCode}</TableCell>
                         <TableCell>{formatCustomerName(sale.customer)}</TableCell>
                         <TableCell>{formatDateDO(sale.soldAt)}</TableCell>
-                        <TableCell className="text-right">{formatRD(sale.totalCents)}</TableCell>
+                        <TableCell className="text-right">{formatMoney(sale.totalCents)}</TableCell>
                         <TableCell className="text-right">
                           <Button onClick={() => selectSale(sale)} size="sm">
                             Seleccionar
@@ -386,12 +388,12 @@ export function ReturnsClient() {
                   {formatDateDO(selectedSale.soldAt)}
                 </div>
                 <div>
-                  <span className="font-semibold">Total:</span> {formatRD(selectedSale.totalCents)}
+                  <span className="font-semibold">Total:</span> {formatMoney(selectedSale.totalCents)}
                 </div>
                 {selectedSale.returnPolicy.currentBalanceCents !== null && (
                   <div>
                     <span className="font-semibold">Balance pendiente para devolución:</span>{" "}
-                    {formatRD(selectedSale.returnPolicy.currentBalanceCents)}
+                    {formatMoney(selectedSale.returnPolicy.currentBalanceCents)}
                   </div>
                 )}
                 {!selectedSale.returnPolicy.canCreateReturn && (
@@ -442,7 +444,7 @@ export function ReturnsClient() {
                             {item.availableQty}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right">{formatRD(item.unitPriceCents)}</TableCell>
+                        <TableCell className="text-right">{formatMoney(item.unitPriceCents)}</TableCell>
                         <TableCell className="text-right">
                           {item.availableQty > 0 ? (
                             <Button onClick={() => addItem(item)} size="sm" variant="outline" disabled={isReturnBlocked}>
@@ -523,9 +525,9 @@ export function ReturnsClient() {
                               </Button>
                             </div>
                           </TableCell>
-                          <TableCell className="text-right">{formatRD(item.unitPriceCents)}</TableCell>
+                          <TableCell className="text-right">{formatMoney(item.unitPriceCents)}</TableCell>
                           <TableCell className="text-right">
-                            {formatRD(item.unitPriceCents * item.qty)}
+                            {formatMoney(item.unitPriceCents * item.qty)}
                           </TableCell>
                           <TableCell className="text-right">
                             <Button
@@ -545,7 +547,7 @@ export function ReturnsClient() {
                         <TableCell colSpan={3} className="text-right">
                           Subtotal:
                         </TableCell>
-                        <TableCell className="text-right">{formatRD(subtotalCents)}</TableCell>
+                        <TableCell className="text-right">{formatMoney(subtotalCents)}</TableCell>
                         <TableCell></TableCell>
                       </TableRow>
                       {discountTotalCents > 0 && (
@@ -553,7 +555,7 @@ export function ReturnsClient() {
                           <TableCell colSpan={3} className="text-right text-emerald-700">
                             Descuento ({(discountPercentBp / 100).toFixed(2)}%):
                           </TableCell>
-                          <TableCell className="text-right text-emerald-700">-{formatRD(discountTotalCents)}</TableCell>
+                          <TableCell className="text-right text-emerald-700">-{formatMoney(discountTotalCents)}</TableCell>
                           <TableCell></TableCell>
                         </TableRow>
                       )}
@@ -561,14 +563,14 @@ export function ReturnsClient() {
                         <TableCell colSpan={3} className="text-right">
                           ITBIS ({selectedSale?.salePricesIncludeItbis ? "incluido" : "no incluido"}):
                         </TableCell>
-                        <TableCell className="text-right">{formatRD(itbisCents)}</TableCell>
+                        <TableCell className="text-right">{formatMoney(itbisCents)}</TableCell>
                         <TableCell></TableCell>
                       </TableRow>
                       <TableRow>
                         <TableCell colSpan={3} className="text-right font-semibold">
                           Total:
                         </TableCell>
-                        <TableCell className="text-right font-semibold">{formatRD(totalCents)}</TableCell>
+                        <TableCell className="text-right font-semibold">{formatMoney(totalCents)}</TableCell>
                         <TableCell></TableCell>
                       </TableRow>
                     </TableHeader>
@@ -644,8 +646,8 @@ export function ReturnsClient() {
               )}
               {exceedsCreditLimit && maxReturnCents !== null && (
                 <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
-                  El total de la devolución ({formatRD(totalCents)}) excede el balance pendiente permitido (
-                  {formatRD(maxReturnCents)}).
+                  El total de la devolución ({formatMoney(totalCents)}) excede el balance pendiente permitido (
+                  {formatMoney(maxReturnCents)}).
                 </div>
               )}
             </CardContent>

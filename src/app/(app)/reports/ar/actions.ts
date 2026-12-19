@@ -1,5 +1,8 @@
 "use server"
 
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { operatingAmountToMajor, parseOperatingAmount } from "@/lib/operating-currency"
+
 import { prisma } from "@/lib/db"
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateDO } from "@/lib/date-time"
@@ -68,12 +71,13 @@ export async function getARReport(filters: ARFilters = {}) {
 
   // Filtrar por monto pendiente
   if (filters.minAmount !== undefined || filters.maxAmount !== undefined) {
+    const currency = await getAccountOperatingCurrency(user.accountId)
     where.balanceCents = {}
     if (filters.minAmount !== undefined) {
-      where.balanceCents.gte = Math.round(filters.minAmount * 100)
+      where.balanceCents.gte = parseOperatingAmount(filters.minAmount, currency)
     }
     if (filters.maxAmount !== undefined) {
-      where.balanceCents.lte = Math.round(filters.maxAmount * 100)
+      where.balanceCents.lte = parseOperatingAmount(filters.maxAmount, currency)
     }
   }
 
@@ -201,6 +205,7 @@ export async function getCustomersForARFilter() {
 export async function exportARToCSV(filters: ARFilters = {}) {
   const user = await getCurrentUser()
   if (!user) throw new Error("No autenticado")
+  const currency = await getAccountOperatingCurrency(user.accountId)
 
   const { arItems } = await getARReport(filters)
 
@@ -229,9 +234,9 @@ export async function exportARToCSV(filters: ARFilters = {}) {
       ar.dueDate ? formatDateDO(ar.dueDate) : "N/A",
       ar.customer.name,
       ar.customer.phone || "",
-      (ar.totalCents / 100).toFixed(2),
-      (totalPagado / 100).toFixed(2),
-      (ar.balanceCents / 100).toFixed(2),
+      operatingAmountToMajor(ar.totalCents, currency).toFixed(currency.minorUnits),
+      operatingAmountToMajor(totalPagado, currency).toFixed(currency.minorUnits),
+      operatingAmountToMajor(ar.balanceCents, currency).toFixed(currency.minorUnits),
       ar.status,
       ar.dueDate && diasVencido > 0 ? diasVencido.toString() : "0",
     ]

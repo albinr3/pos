@@ -18,6 +18,7 @@ import {
 } from "./indexed-db"
 import { createSale } from "@/app/(app)/sales/actions"
 import { addBatchPayment, addPayment } from "@/app/(app)/ar/actions"
+import { defaultOperatingCurrency, matchesOperatingCurrency } from "./operating-currency"
 
 let isSyncing = false
 let syncListeners: Array<(syncing: boolean) => void> = []
@@ -96,7 +97,8 @@ export async function syncPendingData() {
     try { await syncCashOutbox(cashContext) }
     finally { await syncCacheData({ force: true }) }
     // Los pendientes legacy no tienen autoría verificable: conservarlos para revisión, nunca reasignarlos.
-    if (cashContext.enabled) return
+    // Los pendientes anteriores a la revisión de moneda siempre contienen importes DOP.
+    if (cashContext.enabled || !matchesOperatingCurrency(cashContext.operatingCurrency ?? defaultOperatingCurrency, undefined)) return
 
     // Primero sincronizar ventas
     const pendingSales = await getPendingSales()

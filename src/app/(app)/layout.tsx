@@ -6,6 +6,8 @@ import { Toaster } from "@/components/ui/toaster"
 import { getCurrentUser, getCurrentUserBillingState, hasClerkSession, hasSubUserSession, isInitialSetupComplete } from "@/lib/auth"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { OperatingCurrencyProvider } from "@/components/app/operating-currency-provider"
 
 // Marcar como dinámico para evitar prerender (requiere autenticación)
 export const dynamic = "force-dynamic"
@@ -73,10 +75,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     }
   }
 
+  const currency = await getAccountOperatingCurrency(user.accountId)
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
       {billingState && <BillingBanner billingState={billingState} />}
-      <AppShell billingState={billingState}>{children}</AppShell>
+      <OperatingCurrencyProvider currency={currency} key={`${user.accountId}:${currency.revision}`}>
+        <AppShell billingState={billingState}>{children}</AppShell>
+      </OperatingCurrencyProvider>
       <Toaster />
     </ThemeProvider>
   )

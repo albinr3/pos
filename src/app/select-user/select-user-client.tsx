@@ -1,5 +1,7 @@
 "use client"
 
+import { OperatingCurrencySelect } from "@/components/app/operating-currency-select"
+
 import { useState, useTransition, useEffect } from "react"
 import { UploadButton } from "@uploadthing/react"
 import type { OurFileRouter } from "@/app/api/uploadthing/core"
@@ -40,6 +42,7 @@ type Props = {
   users: SubUser[]
   shouldClearSession?: boolean
   needsInitialSetup: boolean
+  operatingCurrencyEnabled?: boolean
 }
 
 function maskEmail(email: string) {
@@ -72,7 +75,7 @@ function clearOnboardingSessionState() {
   }
 }
 
-export function SelectUserClient({ account, users, shouldClearSession, needsInitialSetup }: Props) {
+export function SelectUserClient({ account, users, shouldClearSession, needsInitialSetup, operatingCurrencyEnabled }: Props) {
   const { toast } = useToast()
   const [isPending, startTransition] = useTransition()
   const [selectedUser, setSelectedUser] = useState<SubUser | null>(
@@ -109,6 +112,7 @@ export function SelectUserClient({ account, users, shouldClearSession, needsInit
   const isOnboarding = needsInitialSetup
   const [onboardingStep, setOnboardingStep] = useState(isOnboarding ? 1 : 0)
   const [businessName, setBusinessName] = useState(account.name || "")
+  const [operatingMarket, setOperatingMarket] = useState("DO:DOP")
   const [whatsappPhone, setWhatsappPhone] = useState("")
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [newUsername, setNewUsername] = useState("ADMIN")
@@ -294,6 +298,11 @@ export function SelectUserClient({ account, users, shouldClearSession, needsInit
     formData.set("businessName", businessName.trim())
     formData.set("whatsappPhone", whatsappPhone.trim())
     startTransition(async () => {
+      if (operatingCurrencyEnabled) {
+        const [country, code] = operatingMarket.split(":")
+        formData.set("operatingCountry", country)
+        formData.set("operatingCurrency", code)
+      }
       const result = await createInitialOwner(formData)
       if (result?.error) setError(result.error)
     })
@@ -336,6 +345,7 @@ export function SelectUserClient({ account, users, shouldClearSession, needsInit
                 <Label htmlFor="whatsapp-phone">Número con WhatsApp (obligatorio)</Label>
                 <Input id="whatsapp-phone" type="tel" autoComplete="tel" required value={whatsappPhone} onChange={(e) => setWhatsappPhone(e.target.value)} placeholder="Ej: +1 809 000 0000" disabled={isPending} />
               </div>
+              {operatingCurrencyEnabled && <OperatingCurrencySelect id="initial-operating-currency" value={operatingMarket} onChange={setOperatingMarket} disabled={isPending} />}
               {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
               <Button type="submit" className="w-full" disabled={isPending}>
                 {isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Preparando tu cuenta...</> : "Entrar a mi Punto de Venta"}

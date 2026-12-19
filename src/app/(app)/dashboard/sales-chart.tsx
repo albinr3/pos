@@ -1,7 +1,7 @@
 "use client"
 
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from "recharts"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 
 type ChartData = {
   date: string
@@ -23,6 +23,7 @@ const COLORS = [
 ]
 
 export function SalesChart({ data }: { data: ChartData[] }) {
+  const { format: formatMoney } = useOperatingMoney()
   // Calcular totales de contado y crédito
   const totalCash = data.reduce((sum, d) => sum + (Number(d.cash) || 0), 0)
   const totalCredit = data.reduce((sum, d) => sum + (Number(d.credit) || 0), 0)
@@ -32,12 +33,12 @@ export function SalesChart({ data }: { data: ChartData[] }) {
     {
       name: "Contado",
       value: totalCash,
-      formatted: formatRD(totalCash),
+      formatted: formatMoney(totalCash),
     },
     {
       name: "Crédito",
       value: totalCredit,
-      formatted: formatRD(totalCredit),
+      formatted: formatMoney(totalCredit),
     },
   ].filter((item) => item.value > 0) // Solo mostrar segmentos con valor > 0
 
@@ -106,7 +107,7 @@ export function SalesChart({ data }: { data: ChartData[] }) {
           <Legend 
             formatter={(value, entry: any) => (
               <span style={{ color: entry.color }}>
-                {value}: {entry.payload?.formatted || formatRD(0)}
+                {value}: {entry.payload?.formatted || formatMoney(0)}
               </span>
             )}
           />

@@ -3,7 +3,8 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
+import { getCurrentUser } from "@/lib/auth"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 
 import { ReportDateRangeFilter } from "../filter-client"
@@ -20,6 +21,7 @@ export default async function PaymentsReportPage({
 }) {
   const sp = await searchParams
   const data = await getPaymentsReport({ from: sp.from, to: sp.to })
+  const formatMoney = await getOperatingMoneyFormatter((await getCurrentUser())?.accountId)
 
   return (
     <div className="grid gap-6">
@@ -36,7 +38,7 @@ export default async function PaymentsReportPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Total: {formatRD(data.totalCents)} ({data.count} pagos)</CardTitle>
+          <CardTitle>Total: {formatMoney(data.totalCents)} ({data.count} pagos)</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="rounded-md border overflow-x-auto">
@@ -58,7 +60,7 @@ export default async function PaymentsReportPage({
                     <TableCell>{p.ar.customer.name}</TableCell>
                     <TableCell>{formatPaymentWithBank(p.method, p.transferBankName)}</TableCell>
                     <TableCell>{p.transferBankName || "-"}</TableCell>
-                    <TableCell className="text-right">{formatRD(p.amountCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(p.amountCents)}</TableCell>
                     <TableCell className="text-right">
                       <Button asChild size="sm" variant="secondary">
                         <Link href={`/api/print/payment/${p.id}`} target="_blank">Recibo</Link>

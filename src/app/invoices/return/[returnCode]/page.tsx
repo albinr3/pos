@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatCustomerName } from "@/lib/customer-display"
 import { PrintButton } from "@/components/app/print-button"
 import { AutoPrintOnLoad } from "@/components/app/auto-print-on-load"
@@ -38,6 +38,7 @@ export default async function ReturnCartaPrintPage({
   const { prisma } = await import("@/lib/db")
 
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, returnRecord] = await Promise.all([
@@ -158,8 +159,8 @@ export default async function ReturnCartaPrintPage({
               <td className="py-2 pr-2">{it.product.sku ?? "—"}</td>
               <td className="py-2 pr-2">{it.product.name}</td>
               <td className="py-2 text-right">{decimalToNumber(it.qty)}</td>
-              <td className="py-2 text-right">{formatRD(it.unitPriceCents)}</td>
-              <td className="py-2 text-right">{formatRD(it.lineTotalCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.unitPriceCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.lineTotalCents)}</td>
             </tr>
           ))}
         </tbody>
@@ -178,21 +179,21 @@ export default async function ReturnCartaPrintPage({
         <div className="ml-auto w-full max-w-sm rounded-md border p-4 text-sm">
           <div className="flex items-center justify-between">
             <span>Subtotal</span>
-            <span>{formatRD(returnRecord.subtotalCents)}</span>
+            <span>{formatMoney(returnRecord.subtotalCents)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between">
             <span>{itbisLabel}</span>
-            <span>{formatRD(returnRecord.itbisCents)}</span>
+            <span>{formatMoney(returnRecord.itbisCents)}</span>
           </div>
           {returnRecord.legalTipCents > 0 && (
             <div className="mt-1 flex items-center justify-between">
               <span>Propina legal devuelta</span>
-              <span>{formatRD(returnRecord.legalTipCents)}</span>
+              <span>{formatMoney(returnRecord.legalTipCents)}</span>
             </div>
           )}
           <div className="mt-3 flex items-center justify-between border-t pt-3 text-base font-bold">
             <span>Total Devuelto</span>
-            <span>{formatRD(returnRecord.totalCents)}</span>
+            <span>{formatMoney(returnRecord.totalCents)}</span>
           </div>
         </div>
       </div>

@@ -6,6 +6,7 @@ import type { StockConsumption } from "./pos-stock"
 import type { getCashContext } from "@/lib/cash-shifts"
 import type { CashOperationInput } from "@/lib/cash-context"
 import type { ShiftReportSnapshot } from "@/lib/cash-shift-report-types"
+import { currencyConflictMessage, defaultOperatingCurrency, matchesOperatingCurrency, type OperatingCurrencyVersion } from "@/lib/operating-currency"
 
 export type CashContext = Awaited<ReturnType<typeof getCashContext>>
 export type CashActorIdentity = { id: string; accountId: string }
@@ -169,9 +170,10 @@ export async function clearCashShiftReport(context: CashContext) {
   await completed(tx)
 }
 async function enqueue(context: CashContext, kind: CashQueuedOperation["kind"], payload: Record<string, unknown>, bindToShift: boolean, stockConsumptions?: StockConsumption[], reportAmountCents?: number) {
+  const operatingCurrency = context.operatingCurrency && { code: context.operatingCurrency.code, revision: context.operatingCurrency.revision }
   if (!bindToShift) {
     const db = await database(), tx = db.transaction("outbox", "readwrite"), id = crypto.randomUUID()
-    const record: CashQueuedOperation = { id, kind, payload: JSON.parse(JSON.stringify(payload)), stockConsumptions, reportAmountCents, reportCreatedAt: new Date().toISOString(), cashOperation: { accountId: context.accountId, userId: context.userId, clientOperationId: id, cashShiftId: null, clientSequence: null } }
+    const record: CashQueuedOperation = { id, kind, payload: JSON.parse(JSON.stringify(payload)), stockConsumptions, reportAmountCents, reportCreatedAt: new Date().toISOString(), cashOperation: { accountId: context.accountId, userId: context.userId, clientOperationId: id, cashShiftId: null, clientSequence: null, operatingCurrency } }
     tx.objectStore("outbox").put(record)
     await completed(tx)
     if (kind === "sale") notifyStockAvailability()
@@ -193,7 +195,7 @@ async function enqueue(context: CashContext, kind: CashQueuedOperation["kind"], 
     const localSequence = Number.isSafeInteger(current.sequence) ? current.sequence : 0
     const sequence = Math.max(localSequence, shift.lastSequence ?? 0) + 1
     const id = crypto.randomUUID()
-    operation = { id, kind, payload: JSON.parse(JSON.stringify(payload)), stockConsumptions, reportAmountCents, reportCreatedAt: new Date().toISOString(), cashOperation: { accountId: context.accountId, userId: context.userId, cashShiftId: shift.id, clientOperationId: id, clientSequence: sequence } }
+    operation = { id, kind, payload: JSON.parse(JSON.stringify(payload)), stockConsumptions, reportAmountCents, reportCreatedAt: new Date().toISOString(), cashOperation: { accountId: context.accountId, userId: context.userId, cashShiftId: shift.id, clientOperationId: id, clientSequence: sequence, operatingCurrency } }
     state.put({ key, value: { sequence, frozen: false } })
     outbox.put(operation)
   }
@@ -245,18 +247,22 @@ export async function syncCashOutbox(context?: CashContext) {
   if (navigator.locks) await navigator.locks.request(`cash-sync:${current.accountId}`, work)
   else await work()
 }
-export async function submitControlledDocument(kind: CashQueuedOperation["kind"], payload: Record<string, unknown>, actor?: { id: string; accountId: string }, stockConsumptions?: StockConsumption[], reportAmountCents?: number): Promise<SubmitResult | undefined> {
+export async function submitControlledDocument(kind: CashQueuedOperation["kind"], payload: Record<string, unknown>, actor?: { id: string; accountId: string }, stockConsumptions?: StockConsumption[], reportAmountCents?: number, expectedCurrency?: OperatingCurrencyVersion): Promise<SubmitResult | undefined> {
   const { context, connected } = await resolveCashContext(actor)
   const posOperation = ["sale", "payment", "batchPayment"].includes(kind)
   if (posOperation) assertCashShiftAccess(context, actor)
-  if (!context?.enabled) return undefined
+  if (expectedCurrency && !matchesOperatingCurrency(context.operatingCurrency ?? defaultOperatingCurrency, expectedCurrency)) {
+    throw new CashShiftAccessError(context, currencyConflictMessage)
+  }
+  // Las ventas y cobros en cuentas con otra revisión necesitan la cola que conserva la moneda.
+  if (!context.enabled && (!posOperation || matchesOperatingCurrency(context.operatingCurrency ?? defaultOperatingCurrency, undefined))) return undefined
   if (!posOperation && !connected) throw new Error("Necesitas conexión para registrar esta operación")
   const shift = context.activeShift
   // SupplierPayment usa method: también debe exigir turno antes de encolar un pago en efectivo.
   const cashAccount = payload.treasuryAccountId === context.treasuryAccountId || payload.refundTreasuryAccountId === context.treasuryAccountId || payload.paymentMethod === "EFECTIVO" || payload.method === "EFECTIVO" || payload.refundMethod === "EFECTIVO" || payload.fromTreasuryAccountId === context.treasuryAccountId || payload.toTreasuryAccountId === context.treasuryAccountId
-  const holder = Boolean(shift?.isMine && shift.isDevice && shift.status === "OPEN")
-  if (cashAccount && (!context.canOperate || !holder)) throw new CashShiftAccessError(context, "Abre tu turno en Cuadre diario desde este dispositivo antes de usar la caja")
-  if (shift?.isMine && shift.isDevice && shift.status !== "OPEN") throw new CashShiftAccessError(context, "Termina o reanuda el cierre antes de registrar operaciones")
+  const holder = Boolean(context.enabled && shift?.isMine && shift.isDevice && shift.status === "OPEN")
+  if (context.enabled && cashAccount && (!context.canOperate || !holder)) throw new CashShiftAccessError(context, "Abre tu turno en Cuadre diario desde este dispositivo antes de usar la caja")
+  if (context.enabled && shift?.isMine && shift.isDevice && shift.status !== "OPEN") throw new CashShiftAccessError(context, "Termina o reanuda el cierre antes de registrar operaciones")
   const record = await enqueue(context, kind, payload, holder, stockConsumptions, reportAmountCents)
   if (navigator.onLine) {
     try { await syncCashOutbox(context) }

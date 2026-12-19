@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import {
   CREATE_TREASURY_ACCOUNT_OPTION_VALUE,
   CREATE_TREASURY_ACCOUNT_URL,
@@ -52,6 +52,7 @@ function fromInputDateValue(value: string) {
 }
 
 export function OperatingExpensesClient() {
+  const { parse: toMinor, format: formatMoney, input: moneyInput, currency } = useOperatingMoney()
   const router = useRouter()
   const today = toInputDateValue(new Date())
   const [query, setQuery] = useState("")
@@ -134,7 +135,7 @@ export function OperatingExpensesClient() {
     const x = e ?? null
     setEditing(x)
     setDescription(x?.description ?? "")
-    setAmount(((x?.amountCents ?? 0) / 100).toFixed(2))
+    setAmount(moneyInput(x?.amountCents ?? 0))
     setCategory(x?.category ?? "")
     setExpenseDate(x?.expenseDate ? toInputDateValue(x.expenseDate) : toInputDateValue(new Date()))
     setNotes(x?.notes ?? "")
@@ -150,7 +151,7 @@ export function OperatingExpensesClient() {
   async function onSave() {
     startSaving(async () => {
       try {
-        const amountCents = toCents(amount)
+        const amountCents = toMinor(amount)
         const date = expenseDate ? fromInputDateValue(expenseDate) : new Date()
         if (!availableTreasuryAccounts.some((account) => account.id === treasuryAccountId)) {
           throw new Error("Selecciona una cuenta de tesorería")
@@ -267,7 +268,7 @@ export function OperatingExpensesClient() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="grid gap-2">
-                    <Label>Monto (RD$) *</Label>
+                    <Label>Monto ({currency.code}) *</Label>
                     <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
                   </div>
                   <div className="grid gap-2">
@@ -418,7 +419,7 @@ export function OperatingExpensesClient() {
                     <TableCell>{new Date(item.expenseDate).toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" })}</TableCell>
                     <TableCell className="font-medium">{item.description}</TableCell>
                     <TableCell>{item.category ?? "—"}</TableCell>
-                    <TableCell className="text-right">{formatRD(item.amountCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(item.amountCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button

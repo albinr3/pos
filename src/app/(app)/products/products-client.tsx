@@ -22,7 +22,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Badge } from "@/components/ui/badge"
 import { toast } from "@/hooks/use-toast"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { UNIT_OPTIONS, formatQty, decimalToNumber, unitAllowsDecimals, getUnitInfo } from "@/lib/units"
 import { BarcodeLabel } from "@/components/app/barcode-label"
 import { ProductImageUpload } from "@/components/app/product-image-upload"
@@ -509,6 +509,7 @@ export function ProductsClient({
   onboardingAccountId?: string | null
   onboardingStepOffset?: number
 }) {
+  const { parse: toMinor, format: formatMoney, input: moneyInput, currency } = useOperatingMoney()
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [items, setItems] = useState<Product[]>([])
@@ -703,8 +704,8 @@ export function ProductsClient({
     setReference(x?.reference ?? "")
     setSupplierId(x?.supplierId ?? "")
     setCategoryId(x?.categoryId ?? "")
-    setPrice(((x?.priceCents ?? 0) / 100).toFixed(2))
-    setCost(((x?.costCents ?? 0) / 100).toFixed(2))
+    setPrice(moneyInput(x?.priceCents ?? 0))
+    setCost(moneyInput(x?.costCents ?? 0))
     setItbisRateBp(x?.itbisRateBp ?? 1800)
     setIsAvailableForSale(x?.isAvailableForSale ?? true)
     const stockNum = x ? decimalToNumber(x.stock) : 0
@@ -800,8 +801,8 @@ export function ProductsClient({
 
   async function onSave() {
     const trimmedName = name.trim()
-    const priceCents = toCents(price)
-    const costCents = toCents(cost)
+    const priceCents = toMinor(price)
+    const costCents = toMinor(cost)
     const shouldContinueOnboarding = onboardingProductGuide && !editing && !globallyCompleted
     if (!trimmedName || priceCents <= 0 || costCents <= 0) {
       toast({ title: "Campos requeridos", description: "Hay que llenar todos los campos obligatorios.", variant: "destructive" })
@@ -1557,7 +1558,7 @@ export function ProductsClient({
         },
       },
       {
-        complete: onboardingFieldCompletion.price && toCents(price) > 0,
+        complete: onboardingFieldCompletion.price && toMinor(price) > 0,
         step: {
           target: "products-price-input",
           title: "Indica el precio de venta",
@@ -1566,7 +1567,7 @@ export function ProductsClient({
       },
       ...(canSeeCost
         ? [{
-          complete: onboardingFieldCompletion.cost && toCents(cost) > 0,
+          complete: onboardingFieldCompletion.cost && toMinor(cost) > 0,
           step: {
             target: "products-cost-input",
             title: "Registra el costo",
@@ -2275,12 +2276,12 @@ export function ProductsClient({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-2" data-onboarding-target="products-price-input">
                               <Label>
-                                Precio de venta por ({getUnitInfo("UNIDAD").abbr}) (RD$, {salePricesIncludeItbis ? "ITBIS incluido" : "ITBIS no incluido"}) <span className="text-red-500">*</span>
+                                Precio de venta por ({getUnitInfo("UNIDAD").abbr}) ({currency.code}{currency.country === "DO" && (salePricesIncludeItbis ? ", ITBIS incluido" : ", ITBIS no incluido")}) <span className="text-red-500">*</span>
                               </Label>
                               <Input
                                 value={price}
                                 onChange={(e) => setPrice(e.target.value)}
-                                onBlur={(e) => confirmOnboardingField("price", toCents(e.target.value) > 0)}
+                                onBlur={(e) => confirmOnboardingField("price", toMinor(e.target.value) > 0)}
                                 inputMode="decimal"
                                 placeholder="Ej: 75.00"
                                 required
@@ -2291,12 +2292,12 @@ export function ProductsClient({
                             {(user?.canViewProductCosts || user?.isOwner) && (
                               <div className="grid gap-2" data-onboarding-target="products-cost-input">
                                 <Label>
-                                  Costo por ({getUnitInfo("UNIDAD").abbr}) (RD$) <span className="text-red-500">*</span>
+                                  Costo por ({getUnitInfo("UNIDAD").abbr}) ({currency.code}) <span className="text-red-500">*</span>
                                 </Label>
                                 <Input
                                   value={cost}
                                   onChange={(e) => setCost(e.target.value)}
-                                  onBlur={(e) => confirmOnboardingField("cost", toCents(e.target.value) > 0)}
+                                  onBlur={(e) => confirmOnboardingField("cost", toMinor(e.target.value) > 0)}
                                   inputMode="decimal"
                                   placeholder="Ej: 50.00"
                                   required
@@ -2365,12 +2366,12 @@ export function ProductsClient({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-2">
                               <Label>
-                                Precio de venta por ({getUnitInfo(unit).abbr}) (RD$, {salePricesIncludeItbis ? "ITBIS incluido" : "ITBIS no incluido"}) <span className="text-red-500">*</span>
+                                Precio de venta por ({getUnitInfo(unit).abbr}) ({currency.code}{currency.country === "DO" && (salePricesIncludeItbis ? ", ITBIS incluido" : ", ITBIS no incluido")}) <span className="text-red-500">*</span>
                               </Label>
                               <Input
                                 value={price}
                                 onChange={(e) => setPrice(e.target.value)}
-                                onBlur={(e) => confirmOnboardingField("price", toCents(e.target.value) > 0)}
+                                onBlur={(e) => confirmOnboardingField("price", toMinor(e.target.value) > 0)}
                                 inputMode="decimal"
                                 required
                                 disabled={editing ? (!user || (!user.canOverridePrice && !user.isOwner)) : false}
@@ -2380,12 +2381,12 @@ export function ProductsClient({
                             {(user?.canViewProductCosts || user?.isOwner) && (
                               <div className="grid gap-2">
                                 <Label>
-                                  Costo por ({getUnitInfo(unit).abbr}) (RD$) <span className="text-red-500">*</span>
+                                  Costo por ({getUnitInfo(unit).abbr}) ({currency.code}) <span className="text-red-500">*</span>
                                 </Label>
                                 <Input
                                   value={cost}
                                   onChange={(e) => setCost(e.target.value)}
-                                  onBlur={(e) => confirmOnboardingField("cost", toCents(e.target.value) > 0)}
+                                  onBlur={(e) => confirmOnboardingField("cost", toMinor(e.target.value) > 0)}
                                   inputMode="decimal"
                                   required
                                   onFocus={selectAllOnFocus}
@@ -2430,12 +2431,12 @@ export function ProductsClient({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-2">
                               <Label>
-                                Precio de venta por unidad (RD$, {salePricesIncludeItbis ? "ITBIS incluido" : "ITBIS no incluido"}) <span className="text-red-500">*</span>
+                                Precio de venta por unidad ({currency.code}{currency.country === "DO" && (salePricesIncludeItbis ? ", ITBIS incluido" : ", ITBIS no incluido")}) <span className="text-red-500">*</span>
                               </Label>
                               <Input
                                 value={price}
                                 onChange={(e) => setPrice(e.target.value)}
-                                onBlur={(e) => confirmOnboardingField("price", toCents(e.target.value) > 0)}
+                                onBlur={(e) => confirmOnboardingField("price", toMinor(e.target.value) > 0)}
                                 inputMode="decimal"
                                 required
                                 disabled={editing ? (!user || (!user.canOverridePrice && !user.isOwner)) : false}
@@ -2445,12 +2446,12 @@ export function ProductsClient({
                             {(user?.canViewProductCosts || user?.isOwner) && (
                               <div className="grid gap-2">
                                 <Label>
-                                  Costo de referencia por unidad (RD$) <span className="text-red-500">*</span>
+                                  Costo de referencia por unidad ({currency.code}) <span className="text-red-500">*</span>
                                 </Label>
                                 <Input
                                   value={cost}
                                   onChange={(e) => setCost(e.target.value)}
-                                  onBlur={(e) => confirmOnboardingField("cost", toCents(e.target.value) > 0)}
+                                  onBlur={(e) => confirmOnboardingField("cost", toMinor(e.target.value) > 0)}
                                   inputMode="decimal"
                                   required
                                   onFocus={selectAllOnFocus}
@@ -2618,7 +2619,7 @@ export function ProductsClient({
                       </div>
                     </TableCell>
                     <TableCell>{p.reference ?? "—"}</TableCell>
-                    <TableCell className="text-right">{formatRD(p.priceCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(p.priceCents)}</TableCell>
                     <TableCell className="text-right">
                       {p.productKind === "RECIPE"
                         ? "Por insumos"

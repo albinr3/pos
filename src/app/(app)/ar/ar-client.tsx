@@ -29,7 +29,7 @@ import {
   pickTreasuryAccountIdForPaymentMethod,
 } from "@/lib/treasury-account-selection"
 import { toast } from "@/hooks/use-toast"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { PriceInput } from "@/components/app/price-input"
 import { useOnlineStatus } from "@/hooks/use-online-status"
 import {
@@ -147,6 +147,8 @@ export function ARClient({
   actor?: { id: string; accountId: string; username: string }
   initialTreasuryAccounts?: TreasuryAccountOption[]
 }) {
+  const { format: formatMoney, currency, input: formatInput, parse: toMinor, step: moneyStep } = useOperatingMoney()
+  const cacheActor = useMemo(() => actor ? { ...actor, currencyRevision: currency.revision } : undefined, [actor, currency.revision])
   const cashAccess = useCashShiftAccess()
   const router = useRouter()
   const isOnline = useOnlineStatus()
@@ -236,9 +238,9 @@ export function ARClient({
 
             // Pre-cargar a IndexedDB
             try {
-              const arData = await syncARToIndexedDB()
+              const arData = await syncARToIndexedDB(cacheActor)
               // Preventivo: null indica sesión vencida; mantener el caché previo.
-              if (arData !== null) await saveARCache(arData)
+              if (arData !== null) await saveARCache(arData, cacheActor)
             } catch (error) {
               console.error("Error pre-cargando AR:", error)
             }
@@ -249,7 +251,7 @@ export function ARClient({
         }
 
         // Cargar desde cache offline
-        const cached = (await getARCache()).map((item: any) => ({
+        const cached = (await getARCache(cacheActor)).map((item: any) => ({
           ...item,
           payments: item.payments ?? [],
         }))
@@ -296,7 +298,7 @@ export function ARClient({
         }
 
         // Cargar mas desde cache offline
-        const cached = (await getARCache()).map((item: any) => ({
+        const cached = (await getARCache(cacheActor)).map((item: any) => ({
           ...item,
           payments: item.payments ?? [],
         }))
@@ -458,7 +460,7 @@ export function ARClient({
       return
     }
     if (batchAmountCents > selectedTotalBalance) {
-      toast({ title: "Error", description: `No puedes pagar más del balance pendiente (${formatRD(selectedTotalBalance)})`, variant: "destructive" })
+      toast({ title: "Error", description: `No puedes pagar más del balance pendiente (${formatMoney(selectedTotalBalance)})`, variant: "destructive" })
       return
     }
     if (!availableBatchTreasuryAccounts.some((account) => account.id === batchTreasuryAccountId)) {
@@ -470,7 +472,7 @@ export function ARClient({
       try {
         // Mantener el botón ocupado también durante la comprobación del turno.
         if (!await cashAccess.ensureAccess()) return
-        const controlled = await submitControlledDocument("batchPayment", { arIds: selectedItems.map(i => i.id), amountCents: batchAmountCents, method: batchMethod, transferBankName: batchMethod === PaymentMethod.TRANSFERENCIA ? resolveTransferBankNameForAccount(batchTreasuryAccountId) : null, treasuryAccountId: batchTreasuryAccountId, note: batchNote || null }, actor)
+        const controlled = await submitControlledDocument("batchPayment", { arIds: selectedItems.map(i => i.id), amountCents: batchAmountCents, method: batchMethod, transferBankName: batchMethod === PaymentMethod.TRANSFERENCIA ? resolveTransferBankNameForAccount(batchTreasuryAccountId) : null, treasuryAccountId: batchTreasuryAccountId, note: batchNote || null }, actor, undefined, undefined, currency)
         if (controlled) {
           toast({ title: controlled.pending ? "Abono guardado pendiente de sincronización" : "Pago registrado" })
           if (controlled.result?.paymentIds?.[0]) window.open(`/api/print/payment/${controlled.result.paymentIds[0]}`, "_blank")
@@ -544,7 +546,7 @@ export function ARClient({
     if (amountCents > selected.balanceCents) {
       toast({
         title: "Error",
-        description: `No puedes abonar m s del balance pendiente (${formatRD(selected.balanceCents)})`,
+        description: `No puedes abonar m s del balance pendiente (${formatMoney(selected.balanceCents)})`,
         variant: "destructive",
       })
       return
@@ -612,7 +614,7 @@ export function ARClient({
         // Asegurar que no se exceda el balance (por si acaso)
         const finalAmount = Math.min(amountCents, selected.balanceCents)
 
-        const controlled = await submitControlledDocument("payment", { arId: selected.id, amountCents: finalAmount, method, transferBankName: method === PaymentMethod.TRANSFERENCIA ? resolveTransferBankNameForAccount(treasuryAccountId) : null, treasuryAccountId, note: note || null }, actor)
+        const controlled = await submitControlledDocument("payment", { arId: selected.id, amountCents: finalAmount, method, transferBankName: method === PaymentMethod.TRANSFERENCIA ? resolveTransferBankNameForAccount(treasuryAccountId) : null, treasuryAccountId, note: note || null }, actor, undefined, undefined, currency)
         if (controlled) {
           toast({ title: controlled.pending ? "Abono guardado pendiente de sincronización" : "Pago registrado" })
           if (controlled.result?.paymentId) window.open(`/api/print/payment/${controlled.result.paymentId}`, "_blank")
@@ -676,7 +678,7 @@ export function ARClient({
             <CardTitle className="text-sm text-muted-foreground">Total pendiente</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold">{formatRD(summary.openBalanceCents)}</div>
+            <div className="text-2xl font-semibold">{formatMoney(summary.openBalanceCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{summary.openCount} facturas</div>
           </CardContent>
         </Card>
@@ -744,7 +746,7 @@ export function ARClient({
                   {selectedIds.size} factura(s) seleccionada(s)
                 </span>
                 <span className="text-green-700 dark:text-green-300">
-                  — Total: {formatRD(selectedTotalBalance)}
+                  — Total: {formatMoney(selectedTotalBalance)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -832,8 +834,8 @@ export function ARClient({
                         <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right">{formatRD(ar.totalCents)}</TableCell>
-                    <TableCell className="text-right">{formatRD(ar.balanceCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(ar.totalCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(ar.balanceCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button
@@ -928,11 +930,11 @@ export function ARClient({
                 <Separator className="my-2" />
                 <div className="flex items-center justify-between">
                   <span>Total</span>
-                  <span className="font-semibold">{formatRD(selected.totalCents)}</span>
+                  <span className="font-semibold">{formatMoney(selected.totalCents)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Pendiente</span>
-                  <span className="font-semibold">{formatRD(selected.balanceCents)}</span>
+                  <span className="font-semibold">{formatMoney(selected.balanceCents)}</span>
                 </div>
                 {selected.dueDate && (
                   <>
@@ -969,11 +971,11 @@ export function ARClient({
                 />
                 {amountCents > selected.balanceCents && (
                   <div className="text-xs font-medium text-destructive">
-                    El monto no puede exceder el balance pendiente ({formatRD(selected.balanceCents)})
+                    El monto no puede exceder el balance pendiente ({formatMoney(selected.balanceCents)})
                   </div>
                 )}
                 <div className="text-xs text-muted-foreground">
-                  Balance pendiente: {formatRD(selected.balanceCents)}
+                  Balance pendiente: {formatMoney(selected.balanceCents)}
                 </div>
               </div>
 
@@ -1037,7 +1039,7 @@ export function ARClient({
                           {formatDateTimeDO(p.paidAt)}
                         </div>
                         <div className="flex items-center gap-2">
-                          <div className="text-sm font-semibold">{formatRD(p.amountCents)}</div>
+                          <div className="text-sm font-semibold">{formatMoney(p.amountCents)}</div>
                           <Button asChild size="sm" variant="ghost">
                             <Link href={`/api/print/payment/${p.id}`} target="_blank">
                               <Printer className="mr-2 h-4 w-4" /> Reimprimir
@@ -1091,11 +1093,11 @@ export function ARClient({
                 <Separator className="my-2" />
                 <div className="flex items-center justify-between">
                   <span>Total</span>
-                  <span className="font-semibold">{formatRD(selectedForReceipts.totalCents)}</span>
+                  <span className="font-semibold">{formatMoney(selectedForReceipts.totalCents)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Pendiente</span>
-                  <span className="font-semibold">{formatRD(selectedForReceipts.balanceCents)}</span>
+                  <span className="font-semibold">{formatMoney(selectedForReceipts.balanceCents)}</span>
                 </div>
                 {selectedForReceipts.dueDate && (
                   <>
@@ -1126,7 +1128,7 @@ export function ARClient({
                       <div key={p.id} className="p-3">
                         <div className="flex items-center justify-between">
                           <div className="grid gap-1">
-                            <div className="text-sm font-medium">{formatRD(p.amountCents)}</div>
+                            <div className="text-sm font-medium">{formatMoney(p.amountCents)}</div>
                             <div className="text-xs text-muted-foreground">
                               {formatDateTimeDO(p.paidAt, {
                                 year: "numeric",
@@ -1187,13 +1189,13 @@ export function ARClient({
                   .map((ar) => (
                   <div key={ar.id} className="flex items-center justify-between py-1">
                     <span className="text-muted-foreground">{ar.sale.invoiceCode}</span>
-                    <span className="font-semibold">{formatRD(ar.balanceCents)}</span>
+                    <span className="font-semibold">{formatMoney(ar.balanceCents)}</span>
                   </div>
                 ))}
                 <Separator className="my-2" />
                 <div className="flex items-center justify-between font-semibold">
                   <span>Total pendiente</span>
-                  <span>{formatRD(selectedTotalBalance)}</span>
+                  <span>{formatMoney(selectedTotalBalance)}</span>
                 </div>
               </div>
             )}
@@ -1207,7 +1209,7 @@ export function ARClient({
               />
               {batchAmountCents > selectedTotalBalance && (
                 <div className="text-xs font-medium text-destructive">
-                  El monto no puede exceder el balance pendiente ({formatRD(selectedTotalBalance)})
+                  El monto no puede exceder el balance pendiente ({formatMoney(selectedTotalBalance)})
                 </div>
               )}
               {batchAmountCents < selectedTotalBalance && batchAmountCents > 0 && (

@@ -1,4 +1,6 @@
-import { withCashOperation } from "@/lib/cash-context"
+import { cashRequest, withCashOperation } from "@/lib/cash-context"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { MAX_OPERATING_MINOR_AMOUNT, parseOperatingAmount, readOperatingCurrencyHeader } from "@/lib/operating-currency"
 import { cashErrorResponse } from "@/lib/cash-http"
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
@@ -23,7 +25,8 @@ function getErrorMessage(error: unknown) {
 export async function POST(request: NextRequest) {
   const body = await request.clone().json().catch(() => ({}))
   const { cashOperation, ...payload } = body
-  return withCashOperation(cashOperation, { kind: "batch-api", ...payload }, () => postPaymentBatch(request))
+  return cashRequest.run({ expectedOperatingCurrency: readOperatingCurrencyHeader(request.headers) }, () =>
+    withCashOperation(cashOperation, { kind: "batch-api", ...payload }, () => postPaymentBatch(request)))
 }
 
 async function postPaymentBatch(request: NextRequest) {
@@ -54,11 +57,12 @@ async function postPaymentBatch(request: NextRequest) {
       return NextResponse.json({ error: "arIds es requerido" }, { status: 400 })
     }
 
+    const currency = await getAccountOperatingCurrency(user.accountId)
     const amountCents =
       body?.amountCents ??
-      (body?.amount ? Math.round(Number(body.amount) * 100) : undefined)
+      (body?.amount ? parseOperatingAmount(body.amount, currency) : undefined)
 
-    if (!Number.isFinite(Number(amountCents)) || Number(amountCents) <= 0) {
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_OPERATING_MINOR_AMOUNT) {
       return NextResponse.json({ error: "El monto debe ser mayor a 0" }, { status: 400 })
     }
 

@@ -2,8 +2,9 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 import type { CashControl, CashShift, Prisma, User } from "@prisma/client"
 import type { NextRequest } from "next/server"
+import type { OperatingCurrencyVersion } from "@/lib/operating-currency"
 
-type CashOperationIdentity = { clientOperationId: string; accountId: string; userId: string }
+type CashOperationIdentity = { clientOperationId: string; accountId: string; userId: string; operatingCurrency?: OperatingCurrencyVersion }
 export type CashOperationInput = CashOperationIdentity & ({ cashShiftId: string; clientSequence: number } | { cashShiftId: null; clientSequence: null })
 export type CashActor = Pick<User, "id" | "accountId" | "name" | "isOwner"> & Partial<User>
 export type CashRequestScope = {
@@ -11,6 +12,8 @@ export type CashRequestScope = {
   payloadHash?: string
   tx?: Prisma.TransactionClient
   trustedActor?: CashActor
+  expectedOperatingCurrency?: OperatingCurrencyVersion | null
+  discardingPendingOperation?: boolean
   deviceHash?: string
   control?: CashControl | null
   shift?: CashShift | null

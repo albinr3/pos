@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { formatCustomerLabel, formatCustomerName, isGenericCustomerQuery } from "@/lib/customer-display"
 
 import { listQuotes, deleteQuote } from "../actions"
@@ -27,6 +27,7 @@ function fmtDate(d: Date) {
 }
 
 export function QuotesListClient() {
+  const { format: formatMoney } = useOperatingMoney()
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [isLoading, startLoading] = useTransition()
   const [query, setQuery] = useState("")
@@ -139,7 +140,7 @@ export function QuotesListClient() {
                       <TableCell>{formatCustomerName(quote.customer)}</TableCell>
                       <TableCell>{fmtDate(quote.quotedAt)}</TableCell>
                       <TableCell>{quote.validUntil ? fmtDate(quote.validUntil) : "—"}</TableCell>
-                      <TableCell className="text-right">{formatRD(quote.totalCents)}</TableCell>
+                      <TableCell className="text-right">{formatMoney(quote.totalCents)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
                           <Button asChild className="bg-amber-500 hover:bg-amber-600 text-white" size="sm" title="Editar">

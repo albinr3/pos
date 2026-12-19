@@ -6,7 +6,7 @@ import * as XLSX from "xlsx"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 import { dateKeyDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 
 interface Product {
   id: string
@@ -28,6 +28,7 @@ export function InventoryExportClient({
   totalInventoryCostCents,
   count,
 }: InventoryExportClientProps) {
+  const { format: formatMoney, major: toMajor, currency } = useOperatingMoney()
   function exportToExcel() {
     // Preparar datos para Excel
     const excelData = products.map((product) => {
@@ -37,8 +38,8 @@ export function InventoryExportClient({
         SKU: product.sku || "-",
         Proveedor: product.supplier?.name || "-",
         Stock: product.stock,
-        "Costo Unitario (Registrado)": product.costCents / 100,
-        "Costo Total (Registrado)": totalCostCents / 100,
+        ["Costo unitario (" + currency.code + ")"]: toMajor(product.costCents),
+        ["Costo total (" + currency.code + ")"]: toMajor(totalCostCents),
       }
     })
 
@@ -48,8 +49,8 @@ export function InventoryExportClient({
       SKU: "-",
       Proveedor: "-",
       Stock: products.reduce((sum, p) => sum + Number(p.stock), 0),
-      "Costo Unitario (Registrado)": 0,
-      "Costo Total (Registrado)": totalInventoryCostCents / 100,
+      ["Costo unitario (" + currency.code + ")"]: 0,
+      ["Costo total (" + currency.code + ")"]: toMajor(totalInventoryCostCents),
     })
 
     // Crear workbook y worksheet
@@ -102,8 +103,8 @@ export function InventoryExportClient({
         product.sku || "-",
         product.supplier?.name || "-",
         product.stock.toString(),
-        formatRD(product.costCents),
-        formatRD(totalCostCents),
+        formatMoney(product.costCents),
+        formatMoney(totalCostCents),
       ]
     })
 
@@ -132,7 +133,7 @@ export function InventoryExportClient({
     doc.setFontSize(12)
     doc.setFont("helvetica", "bold")
     doc.text(
-      `Total de Inventario: ${formatRD(totalInventoryCostCents)} (${count} productos)`,
+      `Total de Inventario: ${formatMoney(totalInventoryCostCents)} (${count} productos)`,
       14,
       finalY + 10,
     )

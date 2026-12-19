@@ -3,7 +3,7 @@ import Link from "next/link"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { DownloadReceiptPdfButton } from "@/components/app/download-receipt-pdf-button"
 import { PrintButton } from "@/components/app/print-button"
@@ -28,6 +28,7 @@ export default async function PaymentReceiptPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, payment] = await Promise.all([
@@ -165,7 +166,7 @@ export default async function PaymentReceiptPage({
       <div className="space-y-3 pb-2">
         <div className="flex justify-between">
           <span>{isBatchReceipt ? "Monto total pagado" : "Monto pagado"}</span>
-          <span className="font-semibold">{formatRD(isBatchReceipt ? totalReceiptCents : payment.amountCents)}</span>
+          <span className="font-semibold">{formatMoney(isBatchReceipt ? totalReceiptCents : payment.amountCents)}</span>
         </div>
         <div className="flex justify-between">
           <span>Método</span>
@@ -173,7 +174,7 @@ export default async function PaymentReceiptPage({
         </div>
         <div className="flex justify-between">
           <span>{isBatchReceipt ? "Pendiente combinado" : "Pendiente"}</span>
-          <span className="font-semibold">{formatRD(isBatchReceipt ? totalRemainingCents : payment.ar.balanceCents)}</span>
+          <span className="font-semibold">{formatMoney(isBatchReceipt ? totalRemainingCents : payment.ar.balanceCents)}</span>
         </div>
       </div>
 
@@ -184,13 +185,13 @@ export default async function PaymentReceiptPage({
             {visibleReceiptPayments.map((p) => (
               <div key={p.id} className="flex justify-between gap-2">
                 <span className="truncate">{p.ar.sale.invoiceCode}</span>
-                <span className="font-semibold">{formatRD(p.amountCents)}</span>
+                <span className="font-semibold">{formatMoney(p.amountCents)}</span>
               </div>
             ))}
           </div>
           <div className="mt-2 flex justify-between border-t border-dashed pt-2">
             <span className="font-semibold">Total combinado</span>
-            <span className="font-semibold">{formatRD(totalReceiptCents)}</span>
+            <span className="font-semibold">{formatMoney(totalReceiptCents)}</span>
           </div>
         </div>
       )}

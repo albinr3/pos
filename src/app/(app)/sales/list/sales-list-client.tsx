@@ -17,11 +17,8 @@ import { PriceInput } from "@/components/app/price-input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateDO } from "@/lib/date-time"
-import {
-  calcDiscountedDocumentTotalsByTaxMode,
-  formatRD,
-  normalizeDiscountPercentBp,
-} from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { calcDiscountedDocumentTotalsByTaxMode, normalizeDiscountPercentBp } from "@/lib/money"
 import {
   CREATE_TREASURY_ACCOUNT_OPTION_VALUE,
   CREATE_TREASURY_ACCOUNT_URL,
@@ -108,6 +105,7 @@ function toInt(v: string) {
 }
 
 export function SalesListClient() {
+  const { format: formatMoney } = useOperatingMoney()
   const router = useRouter()
   const [sales, setSales] = useState<Sale[]>([])
   const [isLoading, startLoading] = useTransition()
@@ -619,7 +617,7 @@ export function SalesListClient() {
                         {s.type === SaleType.CONTADO ? "Contado" : "Crédito"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right font-medium">{formatRD(s.totalCents)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatMoney(s.totalCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button
@@ -817,7 +815,7 @@ export function SalesListClient() {
                     {searchResults.map((p) => (
                       <button key={p.id} onClick={() => handleProductSelection(p)} className="w-full text-left px-4 py-2 hover:bg-gray-100 border-b last:border-b-0">
                         <div className="font-medium">{p.name}</div>
-                        <div className="text-sm text-muted-foreground">Código: {p.sku ?? "—"} · Precio: {formatRD(p.priceCents)}</div>
+                        <div className="text-sm text-muted-foreground">Código: {p.sku ?? "—"} · Precio: {formatMoney(p.priceCents)}</div>
                       </button>
                     ))}
                   </div>
@@ -879,12 +877,12 @@ export function SalesListClient() {
                                 }}
                               />
                             ) : (
-                              <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatRD(c.unitPriceCents)}</div>
+                              <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatMoney(c.unitPriceCents)}</div>
                             )}
                           </div>
                           <div>
                             <Label className="text-xs">Total</Label>
-                            <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatRD(c.qty * c.unitPriceCents)}</div>
+                            <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatMoney(c.qty * c.unitPriceCents)}</div>
                           </div>
                         </div>
                       </div>
@@ -897,26 +895,26 @@ export function SalesListClient() {
                 {discountTotalCents > 0 && (
                   <div className="flex justify-between text-emerald-700">
                     <span>Descuento ({(effectiveDiscountPercentBp / 100).toFixed(2)}%):</span>
-                    <span className="font-semibold">-{formatRD(discountTotalCents)}</span>
+                    <span className="font-semibold">-{formatMoney(discountTotalCents)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span>Subtotal:</span>
-                  <span className="font-semibold">{formatRD(subtotalCents)}</span>
+                  <span className="font-semibold">{formatMoney(subtotalCents)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>ITBIS {documentSalePricesIncludeItbis ? "(incluido)" : "(no incluido)"}:</span>
-                  <span className="font-semibold">{formatRD(itbisCents)}</span>
+                  <span className="font-semibold">{formatMoney(itbisCents)}</span>
                 </div>
                 {shippingCents > 0 && (
                   <div className="flex justify-between">
                     <span>Flete:</span>
-                    <span className="font-semibold">{formatRD(shippingCents)}</span>
+                    <span className="font-semibold">{formatMoney(shippingCents)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t pt-1">
                   <span className="font-semibold">Total:</span>
-                  <span className="text-lg font-bold">{formatRD(totalCents)}</span>
+                  <span className="text-lg font-bold">{formatMoney(totalCents)}</span>
                 </div>
               </div>
             </div>

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import type { CurrentUser } from "@/lib/auth"
 
@@ -23,6 +23,7 @@ function methodLabel(method: string) {
 }
 
 export function PaymentsListClient() {
+  const { format: formatMoney } = useOperatingMoney()
   const [payments, setPayments] = useState<Payment[]>([])
   const [isLoading, startLoading] = useTransition()
   const [query, setQuery] = useState("")
@@ -129,7 +130,7 @@ export function PaymentsListClient() {
                     <TableCell>{p.ar.customer.name}</TableCell>
                     <TableCell>{formatPaymentWithBank(p.method, p.transferBankName)}</TableCell>
                     <TableCell>{p.transferBankName || "-"}</TableCell>
-                    <TableCell className="text-right font-medium">{formatRD(p.amountCents)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatMoney(p.amountCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         {!p.cancelledAt && (

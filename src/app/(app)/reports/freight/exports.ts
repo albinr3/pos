@@ -3,9 +3,9 @@ import autoTable from "jspdf-autotable"
 
 import { formatDateDO, formatDateTimeDO } from "@/lib/date-time"
 import { formatRD } from "@/lib/money"
+import { defaultOperatingCurrency, formatOperatingAmount, operatingAmountToMajor } from "@/lib/operating-currency"
 import type { FreightExportData } from "./model"
 
-const HEADERS = ["Fecha", "Factura", "Cliente", "Tipo", "Flete (RD$)", "Total factura (RD$)"]
 
 function csvCell(value: string) {
   // Escapar comillas y neutralizar fórmulas conserva nombres libres al abrir el CSV en Excel.
@@ -17,18 +17,22 @@ export function freightExportFilename(data: FreightExportData, extension: "csv" 
   return `fletes_${data.filters.from}_${data.filters.to}.${extension}`
 }
 
-export function createFreightCSV(data: FreightExportData) {
+export function createFreightCSV(data: FreightExportData, currency = defaultOperatingCurrency) {
+  const label = currency.code === "DOP" ? "RD$" : currency.code
+  const headers = ["Fecha", "Factura", "Cliente", "Tipo", "Flete (" + label + ")", "Total factura (" + label + ")"]
+  const amount = (minor: number) => operatingAmountToMajor(minor, currency).toFixed(currency.minorUnits)
   const rows = data.rows.map((row) => [
     formatDateDO(row.soldAt, { year: "numeric", month: "2-digit", day: "2-digit" }),
     row.invoiceCode, row.customerName, row.type === "CONTADO" ? "Contado" : "Crédito",
-    (row.shippingCents / 100).toFixed(2), (row.totalCents / 100).toFixed(2),
+    amount(row.shippingCents), amount(row.totalCents),
   ])
-  rows.push(["", "TOTAL FLETE", "", "", (data.summary.totalShippingCents / 100).toFixed(2), ""])
+  rows.push(["", "TOTAL FLETE", "", "", amount(data.summary.totalShippingCents), ""])
   // BOM UTF-8 y CRLF permiten que Excel conserve acentos y saltos de línea.
-  return "\uFEFF" + [HEADERS, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")
+  return "\uFEFF" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")
 }
 
-export function createFreightPDF(data: FreightExportData) {
+export function createFreightPDF(data: FreightExportData, currency = defaultOperatingCurrency) {
+  const formatMoney = currency.code === "DOP" ? formatRD : (amount: number) => formatOperatingAmount(amount, currency, true)
   const doc = new jsPDF()
   const width = doc.internal.pageSize.getWidth()
   const margin = 14
@@ -61,21 +65,21 @@ export function createFreightPDF(data: FreightExportData) {
 
   y += 3
   doc.setFont("helvetica", "bold")
-  doc.text(`Total flete: ${formatRD(data.summary.totalShippingCents)} · Facturas: ${data.summary.invoiceCount}`, margin, y)
+  doc.text(`Total flete: ${formatMoney(data.summary.totalShippingCents)} · Facturas: ${data.summary.invoiceCount}`, margin, y)
   y += 5
   doc.setFont("helvetica", "normal")
-  doc.text(`Contado: ${formatRD(data.summary.cashShippingCents)} · Crédito: ${formatRD(data.summary.creditShippingCents)}`, margin, y)
+  doc.text(`Contado: ${formatMoney(data.summary.cashShippingCents)} · Crédito: ${formatMoney(data.summary.creditShippingCents)}`, margin, y)
 
   autoTable(doc, {
     startY: y + 5,
     margin: { left: margin, right: margin, top: margin, bottom: 18 },
-    head: [HEADERS],
+    head: [["Fecha", "Factura", "Cliente", "Tipo", "Flete", "Total factura"]],
     body: data.rows.map((row) => [
       formatDateDO(row.soldAt, { year: "numeric", month: "2-digit", day: "2-digit" }),
       row.invoiceCode, row.customerName, row.type === "CONTADO" ? "Contado" : "Crédito",
-      formatRD(row.shippingCents), formatRD(row.totalCents),
+      formatMoney(row.shippingCents), formatMoney(row.totalCents),
     ]),
-    foot: [["", "TOTAL FLETE", "", "", formatRD(data.summary.totalShippingCents), ""]],
+    foot: [["", "TOTAL FLETE", "", "", formatMoney(data.summary.totalShippingCents), ""]],
     showFoot: "lastPage",
     theme: "striped",
     styles: { font: "helvetica", fontSize: 8, cellPadding: 2, overflow: "linebreak" },

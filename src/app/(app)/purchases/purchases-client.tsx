@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { toast } from "@/hooks/use-toast"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { resolvePurchaseSalePricing } from "@/lib/purchase-pricing"
 import {
   CREATE_TREASURY_ACCOUNT_OPTION_VALUE,
@@ -85,6 +85,7 @@ function calculatePricing(input: {
 }
 
 export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRegisterSupplierPayments?: boolean }) {
+  const { parse: toMinor, format: formatMoney, input: moneyInput, currency } = useOperatingMoney()
   const router = useRouter()
   const [credit, setCredit] = useState<PurchaseCreditValue>({ type: "CONTADO", dueDate: "", initialPaymentCents: 0 })
   const operation = useRef({ signature: "", id: "" })
@@ -579,7 +580,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                               Código: {p.sku ?? "—"} · Ref: {p.reference ?? "—"} · Stock: {p.stock}
                             </div>
                           </div>
-                          <div className="text-sm font-semibold">{formatRD(p.costCents ?? 0)}</div>
+                          <div className="text-sm font-semibold">{formatMoney(p.costCents ?? 0)}</div>
                         </button>
                       ))}
                     </div>
@@ -661,14 +662,14 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                         />
                       </div>
                       <div className="grid gap-1">
-                        <div className="text-xs text-muted-foreground">Costo unitario (RD$)</div>
+                        <div className="text-xs text-muted-foreground">Costo unitario ({currency.code})</div>
                         <Input
                           type="text"
-                          value={unitCostInputs[c.productId] ?? (c.unitCostCents / 100).toFixed(2)}
+                          value={unitCostInputs[c.productId] ?? moneyInput(c.unitCostCents)}
                           onChange={(e) => {
                             const value = e.target.value
                             setUnitCostInputs((prev) => ({ ...prev, [c.productId]: value }))
-                            const newCost = toCents(value)
+                            const newCost = toMinor(value)
                             setCart((p) =>
                               p.map((x) =>
                                 x.productId === c.productId
@@ -678,7 +679,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                             )
                           }}
                           onBlur={(e) => {
-                            const newCost = toCents(e.target.value)
+                            const newCost = toMinor(e.target.value)
                             setUnitCostInputs((prev) => {
                               const newState = { ...prev }
                               delete newState[c.productId]
@@ -693,7 +694,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                             )
                           }}
                           onFocus={() => {
-                            setUnitCostInputs((prev) => ({ ...prev, [c.productId]: (c.unitCostCents / 100).toFixed(2) }))
+                            setUnitCostInputs((prev) => ({ ...prev, [c.productId]: moneyInput(c.unitCostCents) }))
                           }}
                           inputMode="decimal"
                           placeholder="0.00"
@@ -825,19 +826,19 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                         />
                       </div>
                       <div className="grid gap-1">
-                        <div className="text-xs text-muted-foreground">Precio de venta (RD$)</div>
+                        <div className="text-xs text-muted-foreground">Precio de venta ({currency.code})</div>
                         <Input
                           type="text"
                           inputMode="decimal"
-                          value={salePriceInputs[c.productId] ?? (c.salePriceCents / 100).toFixed(2)}
+                          value={salePriceInputs[c.productId] ?? moneyInput(c.salePriceCents)}
                           onChange={(e) => {
                             const value = e.target.value
                             setSalePriceInputs((prev) => ({ ...prev, [c.productId]: value }))
-                            const priceCents = toCents(value)
+                            const priceCents = toMinor(value)
                             setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { salePriceCents: priceCents }) : x)))
                           }}
                           onBlur={(e) => {
-                            const priceCents = toCents(e.target.value)
+                            const priceCents = toMinor(e.target.value)
                             setSalePriceInputs((prev) => {
                               const newState = { ...prev }
                               delete newState[c.productId]
@@ -846,14 +847,14 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                             setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { salePriceCents: priceCents }) : x)))
                           }}
                           onFocus={() => {
-                            setSalePriceInputs((prev) => ({ ...prev, [c.productId]: (c.salePriceCents / 100).toFixed(2) }))
+                            setSalePriceInputs((prev) => ({ ...prev, [c.productId]: moneyInput(c.salePriceCents) }))
                           }}
                           placeholder="0.00"
                         />
                       </div>
                       <div className="grid gap-1">
                         <div className="text-xs text-muted-foreground">Costo neto compra</div>
-                        <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatRD(c.netCostCents)}</div>
+                        <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatMoney(c.netCostCents)}</div>
                       </div>
                     </div>
                     <div className="mt-2 text-xs font-semibold text-muted-foreground">
@@ -867,7 +868,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                     </div>
                     <div className="mt-2 flex items-center justify-between rounded-md border bg-muted/50 p-2">
                       <div className="text-xs text-muted-foreground">Total línea:</div>
-                      <div className="text-sm font-semibold">{formatRD(c.qty * c.netCostCents)}</div>
+                      <div className="text-sm font-semibold">{formatMoney(c.qty * c.netCostCents)}</div>
                     </div>
                   </div>
                 ))}
@@ -883,7 +884,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
             <CardTitle>Total compra</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="text-4xl font-semibold tracking-tight">{formatRD(totalCents)}</div>
+            <div className="text-4xl font-semibold tracking-tight">{formatMoney(totalCents)}</div>
             <Button className="w-full" size="lg" disabled={cart.length === 0 || isSaving || !supplierId} onClick={save}>
               {isSaving ? "Guardando…" : "Guardar compra"}
             </Button>
@@ -904,7 +905,7 @@ export function PurchasesClient({ canRegisterSupplierPayments = false }: { canRe
                     <div className="flex items-center gap-2 font-semibold">
                       <ShoppingBag className="h-4 w-4" /> Compra
                     </div>
-                    <div className="font-semibold">{formatRD(p.totalCents)}</div><div className="text-xs">{p.type === "CREDITO" ? `Crédito · Pendiente ${formatRD(p.cancelledAt ? 0 : p.payable?.balanceCents ?? 0)}` : "Contado"}</div>
+                    <div className="font-semibold">{formatMoney(p.totalCents)}</div><div className="text-xs">{p.type === "CREDITO" ? `Crédito · Pendiente ${formatMoney(p.cancelledAt ? 0 : p.payable?.balanceCents ?? 0)}` : "Contado"}</div>
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {p.supplierName ? `Suplidor: ${p.supplierName} · ` : ""}

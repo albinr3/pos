@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateDO, formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { formatCustomerName } from "@/lib/customer-display"
 import { PrintButton } from "@/components/app/print-button"
@@ -42,6 +42,7 @@ export default async function InvoicePrintPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, sale] = await Promise.all([
@@ -170,7 +171,7 @@ export default async function InvoicePrintPage({
                 <ul className="ml-4 mt-1 list-disc space-y-0.5">
                   {splitPayments.map((p) => (
                     <li key={p.id}>
-                      {formatPaymentWithBank(p.method, p.transferBankName)} — {formatRD(p.amountCents)}
+                      {formatPaymentWithBank(p.method, p.transferBankName)} — {formatMoney(p.amountCents)}
                     </li>
                   ))}
                 </ul>
@@ -226,8 +227,8 @@ export default async function InvoicePrintPage({
               </td>
               <td className="py-2 pr-2">{it.product.reference ?? "—"}</td>
               <td className="py-2 text-right">{decimalToNumber(it.qty)}</td>
-              <td className="py-2 text-right">{formatRD(it.unitPriceCents)}</td>
-              <td className="py-2 text-right">{formatRD(it.lineTotalCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.unitPriceCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.lineTotalCents)}</td>
             </tr>
           ))}
         </tbody>
@@ -251,34 +252,34 @@ export default async function InvoicePrintPage({
           {sale.discountTotalCents > 0 && (
             <div className="flex items-center justify-between text-emerald-700">
               <span>Descuento ({(sale.discountPercentBp / 100).toFixed(2)}%)</span>
-              <span>-{formatRD(sale.discountTotalCents)}</span>
+              <span>-{formatMoney(sale.discountTotalCents)}</span>
             </div>
           )}
           <div className="flex items-center justify-between">
             <span>Subtotal</span>
-            <span>{formatRD((company?.showItbisOnReceipts ?? true) ? sale.subtotalCents : (sale.subtotalCents + sale.itbisCents))}</span>
+            <span>{formatMoney((company?.showItbisOnReceipts ?? true) ? sale.subtotalCents : (sale.subtotalCents + sale.itbisCents))}</span>
           </div>
           {(company?.showItbisOnReceipts ?? true) && (
             <div className="mt-1 flex items-center justify-between">
               <span>{itbisLabel}</span>
-              <span>{formatRD(sale.itbisCents)}</span>
+              <span>{formatMoney(sale.itbisCents)}</span>
             </div>
           )}
           {sale.shippingCents > 0 && (
             <div className="mt-1 flex items-center justify-between">
               <span>Flete</span>
-              <span>{formatRD(sale.shippingCents)}</span>
+              <span>{formatMoney(sale.shippingCents)}</span>
             </div>
           )}
           {sale.legalTipCents > 0 && (
             <div className="mt-1 flex items-center justify-between">
               <span>Propina legal (10%)</span>
-              <span>{formatRD(sale.legalTipCents)}</span>
+              <span>{formatMoney(sale.legalTipCents)}</span>
             </div>
           )}
           <div className="mt-3 flex items-center justify-between border-t pt-3 text-base font-bold">
             <span>Total</span>
-            <span>{formatRD(sale.totalCents)}</span>
+            <span>{formatMoney(sale.totalCents)}</span>
           </div>
         </div>
       </div>

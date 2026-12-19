@@ -5,6 +5,7 @@ import { isAccountIdentityDeleted } from "@/lib/account-deletion-guard"
 import { getClerkPrimaryEmail } from "@/lib/clerk-email"
 import { ALL_PERMISSION_KEYS } from "@/lib/permissions"
 import { setupInitialAccount, SetupError } from "@/lib/initial-account-setup"
+import { OperatingCurrencyError } from "@/lib/account-operating-currency"
 import { corsHeaders, requestClerkUserId } from "@/lib/mobile-clerk-auth"
 
 export const dynamic = "force-dynamic"
@@ -30,15 +31,19 @@ export async function POST(request: NextRequest) {
     }
     const client = await clerkClient()
     const clerkUser = await client.users.getUser(clerkUserId)
-    const result = await setupInitialAccount({ clerkUserId, account, businessName, whatsappPhone, email: getClerkPrimaryEmail(clerkUser) })
+    const result = await setupInitialAccount({
+      clerkUserId, account, businessName, whatsappPhone, email: getClerkPrimaryEmail(clerkUser),
+      operatingCountry: body?.operatingCountry, operatingCurrency: body?.operatingCurrency,
+    })
     const token = await createSubUserSession(account.id, result.owner.id)
     const owner = result.owner
     const permissions = Object.fromEntries(ALL_PERMISSION_KEYS.map(key => [key, owner[key]]))
     const user = { id: owner.id, accountId: owner.accountId, username: owner.username, name: owner.name,
       email: owner.email, role: owner.role, isOwner: owner.isOwner, ...permissions }
-    return NextResponse.json({ success: true, account: { id: account.id, name: businessName }, user, token }, { status: 201, headers: corsHeaders })
+    return NextResponse.json({ success: true, account: { id: account.id, name: businessName }, operatingCurrency: result.operatingCurrency, user, token }, { status: 201, headers: corsHeaders })
   } catch (error) {
     if (error instanceof SetupError) return NextResponse.json({ error: error.code === "deleted" ? "La cuenta fue eliminada." : "La cuenta ya está configurada." }, { status: error.code === "deleted" ? 410 : 409, headers: corsHeaders })
+    if (error instanceof OperatingCurrencyError) return NextResponse.json({ error: error.message }, { status: error.status, headers: corsHeaders })
     console.error("Error en POST /api/auth/setup", error)
     return NextResponse.json({ error: "No se pudo guardar la configuración." }, { status: 500, headers: corsHeaders })
   }

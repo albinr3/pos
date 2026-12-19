@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateDO } from "@/lib/date-time"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { resolvePurchaseSalePricing } from "@/lib/purchase-pricing"
 
 import { cancelPurchase, getPurchaseById, listAllPurchases, updatePurchase, searchProductsForPurchase } from "../actions"
@@ -46,6 +46,7 @@ function toInt(v: string) {
 }
 
 export function PurchasesListClient() {
+  const { format: formatMoney, parse: toMinor, input: moneyInput } = useOperatingMoney()
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [isLoading, startLoading] = useTransition()
   const [query, setQuery] = useState("")
@@ -381,9 +382,9 @@ export function PurchasesListClient() {
                       {p.cancelledAt && <div className="text-xs text-red-600 font-semibold">CANCELADA</div>}
                     </TableCell>
                     <TableCell>{p.supplierName ?? "-"}</TableCell>
-                    <TableCell>{p.type === "CREDITO" ? <div className="grid gap-1"><strong>Crédito</strong><span>Abonado: {formatRD(p.cancelledAt ? 0 : p.totalCents - (p.payable?.balanceCents ?? 0))}</span><span>Pendiente: {formatRD(p.cancelledAt ? 0 : p.payable?.balanceCents ?? 0)}</span><span>Vence: {p.payable?.dueDate ? new Date(p.payable.dueDate).toISOString().slice(0,10) : "—"}</span><Link href="/ap" className="underline text-xs">Ver cuenta y pagos</Link></div> : "Contado"}</TableCell>
+                    <TableCell>{p.type === "CREDITO" ? <div className="grid gap-1"><strong>Crédito</strong><span>Abonado: {formatMoney(p.cancelledAt ? 0 : p.totalCents - (p.payable?.balanceCents ?? 0))}</span><span>Pendiente: {formatMoney(p.cancelledAt ? 0 : p.payable?.balanceCents ?? 0)}</span><span>Vence: {p.payable?.dueDate ? new Date(p.payable.dueDate).toISOString().slice(0,10) : "—"}</span><Link href="/ap" className="underline text-xs">Ver cuenta y pagos</Link></div> : "Contado"}</TableCell>
                     <TableCell>{p.items.length} productos</TableCell>
-                    <TableCell className="text-right font-medium">{formatRD(p.totalCents)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatMoney(p.totalCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button
@@ -516,7 +517,7 @@ export function PurchasesListClient() {
                     {searchResults.map((p) => (
                       <button key={p.id} onClick={() => addProduct(p)} className="w-full text-left px-4 py-2 hover:bg-gray-100 border-b last:border-b-0">
                         <div className="font-medium">{p.name}</div>
-                        <div className="text-sm text-muted-foreground">Codigo: {p.sku ?? "-"} · Costo: {formatRD(p.costCents ?? 0)}</div>
+                        <div className="text-sm text-muted-foreground">Codigo: {p.sku ?? "-"} · Costo: {formatMoney(p.costCents ?? 0)}</div>
                       </button>
                     ))}
                   </div>
@@ -583,15 +584,15 @@ export function PurchasesListClient() {
                             <Label className="text-xs">Costo unitario</Label>
                             <Input
                               type="text"
-                              value={unitCostInputs[c.productId] ?? (c.unitCostCents / 100).toFixed(2)}
+                              value={unitCostInputs[c.productId] ?? moneyInput(c.unitCostCents)}
                               onChange={(e) => {
                                 const value = e.target.value
                                 setUnitCostInputs((prev) => ({ ...prev, [c.productId]: value }))
-                                const newCost = toCents(value)
+                                const newCost = toMinor(value)
                                 setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { unitCostCents: newCost }) : x)))
                               }}
                               onBlur={(e) => {
-                                const newCost = toCents(e.target.value)
+                                const newCost = toMinor(e.target.value)
                                 setUnitCostInputs((prev) => {
                                   const newState = { ...prev }
                                   delete newState[c.productId]
@@ -600,7 +601,7 @@ export function PurchasesListClient() {
                                 setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { unitCostCents: newCost }) : x)))
                               }}
                               onFocus={() => {
-                                setUnitCostInputs((prev) => ({ ...prev, [c.productId]: (c.unitCostCents / 100).toFixed(2) }))
+                                setUnitCostInputs((prev) => ({ ...prev, [c.productId]: moneyInput(c.unitCostCents) }))
                               }}
                               inputMode="decimal"
                               placeholder="0.00"
@@ -703,15 +704,15 @@ export function PurchasesListClient() {
                             <Input
                               type="text"
                               inputMode="decimal"
-                              value={salePriceInputs[c.productId] ?? (c.salePriceCents / 100).toFixed(2)}
+                              value={salePriceInputs[c.productId] ?? moneyInput(c.salePriceCents)}
                               onChange={(e) => {
                                 const value = e.target.value
                                 setSalePriceInputs((prev) => ({ ...prev, [c.productId]: value }))
-                                const salePriceCents = toCents(value)
+                                const salePriceCents = toMinor(value)
                                 setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { salePriceCents }) : x)))
                               }}
                               onBlur={(e) => {
-                                const salePriceCents = toCents(e.target.value)
+                                const salePriceCents = toMinor(e.target.value)
                                 setSalePriceInputs((prev) => {
                                   const newState = { ...prev }
                                   delete newState[c.productId]
@@ -720,14 +721,14 @@ export function PurchasesListClient() {
                                 setCart((p) => p.map((x) => (x.productId === c.productId ? recalcCartItem(x, { salePriceCents }) : x)))
                               }}
                               onFocus={() => {
-                                setSalePriceInputs((prev) => ({ ...prev, [c.productId]: (c.salePriceCents / 100).toFixed(2) }))
+                                setSalePriceInputs((prev) => ({ ...prev, [c.productId]: moneyInput(c.salePriceCents) }))
                               }}
                               placeholder="0.00"
                             />
                           </div>
                           <div>
                             <Label className="text-xs">Costo neto</Label>
-                            <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatRD(c.netCostCents)}</div>
+                            <div className="h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{formatMoney(c.netCostCents)}</div>
                           </div>
                         </div>
 
@@ -742,7 +743,7 @@ export function PurchasesListClient() {
                         </div>
                         <div className="mt-2 flex items-center justify-between rounded-md border bg-muted/50 p-2">
                           <div className="text-xs text-muted-foreground">Total linea:</div>
-                          <div className="text-sm font-semibold">{formatRD(c.qty * c.netCostCents)}</div>
+                          <div className="text-sm font-semibold">{formatMoney(c.qty * c.netCostCents)}</div>
                         </div>
                       </div>
                     ))
@@ -753,7 +754,7 @@ export function PurchasesListClient() {
               <div className="border-t pt-2">
                 <div className="flex justify-between items-center">
                   <span className="font-semibold">Total:</span>
-                  <span className="text-lg font-bold">{formatRD(totalCents)}</span>
+                  <span className="text-lg font-bold">{formatMoney(totalCents)}</span>
                 </div>
               </div>
             </div>

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { PrintButton } from "@/components/app/print-button"
 import { AutoPrintOnLoad } from "@/components/app/auto-print-on-load"
@@ -29,6 +29,7 @@ export default async function PaymentCartaPrintPage({
   const { prisma } = await import("@/lib/db")
 
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, payment] = await Promise.all([
@@ -161,7 +162,7 @@ export default async function PaymentCartaPrintPage({
             <div className="font-semibold text-neutral-500">
               {isBatchReceipt ? "Monto total pagado" : "Monto pagado"}
             </div>
-            <div className="text-xl font-bold">{formatRD(isBatchReceipt ? totalReceiptCents : payment.amountCents)}</div>
+            <div className="text-xl font-bold">{formatMoney(isBatchReceipt ? totalReceiptCents : payment.amountCents)}</div>
           </div>
           <div>
             <div className="font-semibold text-neutral-500">Método de pago</div>
@@ -171,7 +172,7 @@ export default async function PaymentCartaPrintPage({
             <div className="font-semibold text-neutral-500">
               {isBatchReceipt ? "Balance restante combinado" : "Balance restante en factura"}
             </div>
-            <div className="text-lg">{formatRD(isBatchReceipt ? totalRemainingCents : payment.ar.balanceCents)}</div>
+            <div className="text-lg">{formatMoney(isBatchReceipt ? totalRemainingCents : payment.ar.balanceCents)}</div>
           </div>
         </div>
       </div>
@@ -190,14 +191,14 @@ export default async function PaymentCartaPrintPage({
               {visibleReceiptPayments.map((p) => (
                 <tr key={p.id} className="border-b last:border-b-0">
                   <td className="py-2">{p.ar.sale.invoiceCode}</td>
-                  <td className="py-2 text-right font-semibold">{formatRD(p.amountCents)}</td>
+                  <td className="py-2 text-right font-semibold">{formatMoney(p.amountCents)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <td className="pt-3 font-semibold">Total combinado</td>
-                <td className="pt-3 text-right font-semibold">{formatRD(totalReceiptCents)}</td>
+                <td className="pt-3 text-right font-semibold">{formatMoney(totalReceiptCents)}</td>
               </tr>
             </tfoot>
           </table>

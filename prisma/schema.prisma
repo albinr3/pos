@@ -235,6 +235,10 @@ model Account {
 
   name        String // Nombre del negocio
   clerkUserId String @unique // ID del usuario Clerk que es dueño
+  operatingCountry String @default("DO") @db.Char(2)
+  operatingCurrency String @default("DOP") @db.Char(3)
+  operatingCurrencyRevision Int @default(0)
+  operatingCurrencyLockedAt DateTime?
   ownerEmail  String? // Correo principal de Clerk, disponible antes del onboarding local
   // Bloqueo irreversible desde que el dueño confirma la baja, incluso si un proveedor tarda.
   deletionRequestedAt DateTime?

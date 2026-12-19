@@ -4,6 +4,8 @@ import { cashHash, cashRequest, CashControlError } from "@/lib/cash-context"
 import { cents, difference, documentLegs, shiftCollectionsByMethod, type MoneyDocument } from "@/lib/cash-money"
 import { hasPermission, type PermissionKey } from "@/lib/permissions"
 import { endOfDay } from "@/lib/dates"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { currencyConflictMessage, matchesOperatingCurrency, MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
 
 type Actor = Pick<User, "id" | "accountId" | "name" | "isOwner"> & Partial<User>
 const raw = () => getRawPrismaClient()
@@ -12,9 +14,13 @@ const canViewAll = (actor: Actor) => hasPermission(actor, "canViewAllCashShifts"
 function permit(value: boolean) { if (!value) throw new CashControlError("CASH_FORBIDDEN", "No tienes permiso para esta acción de caja", 403) }
 async function transaction<T>(actor: Actor, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return raw().$transaction(async tx => {
-    const accounts = await tx.$queryRaw<{ id: string; deletionRequestedAt: Date | null }[]>`SELECT id, "deletionRequestedAt" FROM "Account" WHERE id = ${actor.accountId} FOR NO KEY UPDATE`
+    const accounts = await tx.$queryRaw<{ id: string; deletionRequestedAt: Date | null; operatingCurrency: string; operatingCurrencyRevision: number }[]>`SELECT id, "deletionRequestedAt", "operatingCurrency", "operatingCurrencyRevision" FROM "Account" WHERE id = ${actor.accountId} FOR NO KEY UPDATE`
     // También bloquear operaciones de caja que ya estaban esperando al confirmar la baja.
     if (!accounts.length || accounts[0].deletionRequestedAt) throw new CashControlError("ACCOUNT_DELETING", "Esta cuenta está en proceso de eliminación", 403)
+    const expected = cashRequest.getStore()?.expectedOperatingCurrency
+    if (expected !== undefined && !matchesOperatingCurrency({ code: accounts[0].operatingCurrency, revision: accounts[0].operatingCurrencyRevision }, expected)) {
+      throw new CashControlError("OPERATING_CURRENCY_CONFLICT", currencyConflictMessage, 409)
+    }
     return fn(tx)
   }, { timeout: 20000, maxWait: 5000 })
 }
@@ -94,8 +100,9 @@ export async function activateCashControl(actor: Actor, input: { treasuryAccount
     const preview = await legacySnapshot(tx, actor.accountId)
     if (preview.previewToken !== input.previewToken) throw new CashControlError("CASH_PREVIEW_CHANGED", "Los saldos cambiaron. Actualiza la revisión antes de activar")
     if (preview.future) throw new CashControlError("CASH_FUTURE_DOCUMENTS", "Revisa las operaciones con fecha futura antes de activar el control")
-    const drawer = preview.accounts.find(a => a.id === input.treasuryAccountId && a.type === "CAJA" && a.isActive && a.currency === "DOP")
-    if (!drawer) throw new CashControlError("CASH_ACCOUNT_INVALID", "Selecciona una caja activa en DOP", 400)
+    const { code } = await getAccountOperatingCurrency(actor.accountId, tx)
+    const drawer = preview.accounts.find(a => a.id === input.treasuryAccountId && a.type === "CAJA" && a.isActive && a.currency === code)
+    if (!drawer) throw new CashControlError("CASH_ACCOUNT_INVALID", `Selecciona una caja activa en ${code}`, 400)
     const delta = difference(drawer.balanceCents, input.countedCents, input.note)
     const control = await tx.cashControl.create({ data: { accountId: actor.accountId, treasuryAccountId: drawer.id, enabled: true, ledgerStartedAt: new Date() } })
     for (const account of preview.accounts) await tx.cashMovement.create({ data: { accountId: actor.accountId, treasuryAccountId: account.id, amountCents: account.balanceCents, sourceType: "BASELINE", sourceId: account.id, reference: "Saldo al activar control por turnos", userId: actor.id, recordedAt: control.ledgerStartedAt } })
@@ -132,6 +139,7 @@ export async function getCashContext(actor: Actor, deviceHash: string) {
   return {
     protocolVersion: 1, accountId: actor.accountId, userId: actor.id, userName: actor.name, isOwner: actor.isOwner,
     enabled: config?.enabled ?? false, ledgerStartedAt: config?.ledgerStartedAt ?? null,
+    operatingCurrency: await getAccountOperatingCurrency(actor.accountId, db),
     canTransfer: hasPermission(actor, "canCreateTreasuryTransfers"),
     canRecordMovements: hasPermission(actor, "canRecordCashMovements"),
     canCorrect: {
@@ -285,7 +293,7 @@ export async function finishCashClose(actor: Actor, deviceHash: string, id: stri
 }
 export async function manualCashMovement(actor: Actor, deviceHash: string, input: { shiftId: string; operationId: string; kind: "OWNER_IN" | "OWNER_OUT" | "TRANSFER_IN" | "TRANSFER_OUT"; amountCents: number; otherAccountId?: string; note: string }) {
   if (!input.operationId || !input.note?.trim() || !["OWNER_IN", "OWNER_OUT", "TRANSFER_IN", "TRANSFER_OUT"].includes(input.kind)) throw new CashControlError("CASH_MOVEMENT_INVALID", "Indica tipo, identificador y motivo del movimiento", 400)
-  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > 2147483647) throw new CashControlError("CASH_MOVEMENT_INVALID", "El monto debe ser mayor a cero y estar dentro del límite permitido", 400)
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > MAX_OPERATING_MINOR_AMOUNT) throw new CashControlError("CASH_MOVEMENT_INVALID", "El monto debe ser mayor a cero y estar dentro del límite permitido", 400)
   return transaction(actor, async tx => {
     const shift = await ownedShift(tx, actor, deviceHash, input.shiftId)
     const hash = cashHash(JSON.stringify(input))
@@ -295,8 +303,9 @@ export async function manualCashMovement(actor: Actor, deviceHash: string, input
     const sign = input.kind.endsWith("IN") ? 1 : -1
     if (input.kind.startsWith("TRANSFER")) {
       permit(hasPermission(actor, "canCreateTreasuryTransfers"))
-      const other = await tx.treasuryAccount.findFirst({ where: { id: input.otherAccountId ?? "", accountId: actor.accountId, isActive: true, currency: "DOP" } })
-      if (!other || other.id === shift.treasuryAccountId) throw new CashControlError("CASH_ACCOUNT_INVALID", "Selecciona una cuenta de destino u origen diferente y en DOP", 400)
+      const { code } = await getAccountOperatingCurrency(actor.accountId, tx)
+      const other = await tx.treasuryAccount.findFirst({ where: { id: input.otherAccountId ?? "", accountId: actor.accountId, isActive: true, currency: code } })
+      if (!other || other.id === shift.treasuryAccountId) throw new CashControlError("CASH_ACCOUNT_INVALID", `Selecciona una cuenta de destino u origen diferente y en ${code}`, 400)
       const transfer = await tx.treasuryTransfer.create({ data: { accountId: actor.accountId, createdByUserId: actor.id, fromTreasuryAccountId: sign < 0 ? shift.treasuryAccountId : other.id, toTreasuryAccountId: sign < 0 ? other.id : shift.treasuryAccountId, amountCents: input.amountCents, transferredAt: new Date(), note: input.note } })
       await tx.cashSourceLink.create({ data: { accountId: actor.accountId, sourceType: "treasuryTransfer", sourceId: transfer.id, cashShiftId: shift.id } })
       for (const [treasuryAccountId, amountCents] of [[shift.treasuryAccountId, sign * input.amountCents], [other.id, -sign * input.amountCents]] as const) await tx.cashMovement.create({ data: { recordedAt: new Date(), accountId: actor.accountId, treasuryAccountId, cashShiftId: shift.id, amountCents, sourceType: "treasuryTransfer", sourceId: transfer.id, reference: "Traspaso de caja", note: input.note, userId: actor.id } })

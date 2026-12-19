@@ -1,3 +1,5 @@
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
+
 // Funciones puras compartidas por el registro financiero y sus pruebas.
 export type CashLeg = { treasuryAccountId: string; method: string | null; amountCents: number }
 export type MoneyDocument = {

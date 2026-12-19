@@ -3,12 +3,13 @@
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { cachedCashContext, cashPending, refreshCashContext, type CashContext } from "@/lib/cash-offline"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { CashShiftDayNotice } from "@/components/app/cash-shift-day-notice"
 import { ShiftReportButton } from "@/components/app/shift-report-button"
 import { useOnlineStatus } from "@/hooks/use-online-status"
 
 export function CashShiftBanner({ actor }: { actor?: { id: string; accountId: string } }) {
+  const { format: formatMoney } = useOperatingMoney()
   const [context, setContext] = useState<CashContext>()
   const [pending, setPending] = useState(0)
   const isOnline = useOnlineStatus()
@@ -40,7 +41,7 @@ export function CashShiftBanner({ actor }: { actor?: { id: string; accountId: st
       <span>{shift ? `Caja de ${shift.cashierName} · ${shift.status === "OPEN" ? "Turno abierto" : "Cierre en preparación"}` : "Abre tu turno antes de vender o cobrar"}</span>
       <Link className="font-medium underline" href="/daily-close">Ir a caja</Link>
     </div>
-    {shift?.expectedCashCents !== null && shift?.expectedCashCents !== undefined && <p>Efectivo esperado: {formatRD(shift.expectedCashCents)}</p>}
+    {shift?.expectedCashCents !== null && shift?.expectedCashCents !== undefined && <p>Efectivo esperado: {formatMoney(shift.expectedCashCents)}</p>}
     {pending > 0 && <p className="text-amber-700 dark:text-amber-400">{pending} operación(es) pendiente(s). Sincroniza antes de cerrar o entregar.</p>}
     {!isOnline && actor && shift?.isMine && shift.isDevice && <div className="mt-2 grid justify-items-start gap-1"><p>Sin conexión puedes imprimir un detalle provisional. Este reporte no confirma el cierre.</p><ShiftReportButton context={context} actor={actor} /></div>}
     {shift && <CashShiftDayNotice openedAt={shift.openedAt} closing={shift.status === "CLOSING"} compact />}

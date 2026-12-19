@@ -1,4 +1,7 @@
-import type { CashOperationInput } from "@/lib/cash-context"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { parseOperatingAmount } from "@/lib/operating-currency"
+import { cashDeviceHashFromRequest, cashRequest, type CashOperationInput } from "@/lib/cash-context"
+import { readOperatingCurrencyHeader } from "@/lib/operating-currency"
 import { cashErrorResponse } from "@/lib/cash-http"
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUserFromRequest } from "../_helpers/auth"
@@ -263,6 +266,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
 
     const body = (await request.json()) as SaleCreateBody
     const soldAt = parseOptionalSaleDate(body.soldAt ?? body.createdAt)
@@ -286,7 +290,7 @@ export async function POST(request: NextRequest) {
     const items: CartItemInput[] = (body.items || []).map((item) => ({
       productId: String(item.productId || ""),
       qty: Number(item.quantity ?? item.qty ?? 0),
-      unitPriceCents: item.unitPriceCents || Math.round((item.price || 0) * 100),
+      unitPriceCents: item.unitPriceCents || parseOperatingAmount(item.price || 0, currency),
       wasPriceOverridden: item.wasPriceOverridden || false,
       recipeAdjustments: Array.isArray(item.recipeAdjustments)
         ? item.recipeAdjustments.map((adjustment) => ({
@@ -304,7 +308,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Convertir shipping de pesos a centavos si viene como número decimal
-    const shippingCents = body.shippingCents ?? (body.shipping ? Math.round(body.shipping * 100) : 0)
+    const shippingCents = body.shippingCents ?? (body.shipping ? parseOperatingAmount(body.shipping, currency) : 0)
 
     // Determinar tipo de venta
     const saleType = body.type === "CREDITO" || body.paymentMethod === "CREDITO" 
@@ -322,7 +326,7 @@ export async function POST(request: NextRequest) {
         method: methodMap[String(split.method || "").toUpperCase()] || PaymentMethod.OTRO,
         amountCents:
           split.amountCents ??
-          (typeof split.amount === "number" ? Math.round(split.amount * 100) : 0),
+          (typeof split.amount === "number" ? parseOperatingAmount(split.amount, currency) : 0),
         transferBankName: split.transferBankName || null,
         treasuryAccountId: split.treasuryAccountId || null,
       }))
@@ -338,7 +342,11 @@ export async function POST(request: NextRequest) {
         ? Math.round(Number(body.manualDiscountPercent) * 100)
         : undefined
 
-    const sale = await createSale({
+    const sale = await cashRequest.run({
+      trustedActor: user,
+      deviceHash: cashDeviceHashFromRequest(request),
+      expectedOperatingCurrency: readOperatingCurrencyHeader(request.headers),
+    }, () => createSale({
       cashOperation: body.cashOperation,
       customerId: body.customerId || null,
       type: saleType,
@@ -357,7 +365,7 @@ export async function POST(request: NextRequest) {
       onboardingProductId: body.onboardingProductId || null,
       username: user.username,
       user,
-    })
+    }))
 
     return NextResponse.json({
       id: sale.id,

@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server"
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-SubUser-Token, X-Clerk-Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-SubUser-Token, X-Clerk-Authorization, X-Operating-Currency",
 }
 
 export async function requestClerkUserId(request: NextRequest): Promise<string | null> {

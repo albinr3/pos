@@ -4,6 +4,7 @@ import { SelectUserClient } from "./select-user-client"
 import { hasCompleteSession, hasSubUserSession } from "@/lib/auth"
 import { auth } from "@clerk/nextjs/server"
 import { isAccountIdentityDeleted } from "@/lib/account-deletion-guard"
+import { operatingCurrencySelectionEnabled } from "@/lib/account-operating-currency"
 
 export default async function SelectUserPage() {
   const { userId } = await auth()
@@ -36,6 +37,7 @@ export default async function SelectUserPage() {
       users={result.users}
       shouldClearSession={shouldClearSession}
       needsInitialSetup={result.needsInitialSetup}
+      operatingCurrencyEnabled={operatingCurrencySelectionEnabled()}
     />
   )
 }

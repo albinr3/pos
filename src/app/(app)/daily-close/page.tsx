@@ -3,7 +3,7 @@ import { CashShiftsClient } from "./cash-shifts-client"
 import { getCurrentUser } from "@/lib/auth"
 import { notFound } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 
 import { getDailyClose } from "./actions"
 
@@ -18,6 +18,7 @@ export default async function DailyClosePage({
   searchParams: Promise<{ from?: string; to?: string }>
 }) {
   const actor = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(actor?.accountId)
   if (!actor || !(actor.isOwner || actor.canAccessDailyClose || actor.canOperateCashShifts || actor.canViewAllCashShifts || actor.canManageCashShifts)) notFound()
 
   // Operar el turno propio no concede acceso al resumen financiero de todo el negocio.
@@ -51,7 +52,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Ventas en efectivo</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.sales.cashEfectivoCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.sales.cashEfectivoCents)}</div>
             </CardContent>
           </Card>
 
@@ -60,7 +61,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Ventas con tarjeta / transferencia</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.sales.cashTarjetaCents + data.sales.cashTransferenciaCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.sales.cashTarjetaCents + data.sales.cashTransferenciaCents)}</div>
             </CardContent>
           </Card>
 
@@ -69,7 +70,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Ventas a crédito</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.sales.creditCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.sales.creditCents)}</div>
               <div className="mt-1 text-xs text-muted-foreground">{data.sales.creditCount} facturas</div>
             </CardContent>
           </Card>
@@ -79,7 +80,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Total de ventas</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.sales.totalCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.sales.totalCents)}</div>
               <div className="mt-1 text-xs text-muted-foreground">{data.sales.totalCount} facturas</div>
             </CardContent>
           </Card>
@@ -90,9 +91,9 @@ export default async function DailyClosePage({
                 <CardTitle className="text-sm text-muted-foreground">Devoluciones contado</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-semibold text-red-600">-{formatRD(data.sales.returnsCents)}</div>
+                <div className="text-2xl font-semibold text-red-600">-{formatMoney(data.sales.returnsCents)}</div>
                 <div className="mt-1 text-xs text-muted-foreground">
-                  Neto: {formatRD(data.sales.netCents)}
+                  Neto: {formatMoney(data.sales.netCents)}
                 </div>
               </CardContent>
             </Card>
@@ -110,7 +111,7 @@ export default async function DailyClosePage({
                 <div key={item.method} className="rounded-md border p-3">
                   <div className="flex items-center justify-between gap-4">
                     <span className="font-medium">{item.label}</span>
-                    <span className="font-semibold">{formatRD(item.totalCents)}</span>
+                    <span className="font-semibold">{formatMoney(item.totalCents)}</span>
                   </div>
 
                   {item.method === "TRANSFERENCIA" && item.banks.length > 0 ? (
@@ -118,7 +119,7 @@ export default async function DailyClosePage({
                       {item.banks.map((bank) => (
                         <div key={bank.bankName} className="flex items-center justify-between gap-4 text-muted-foreground">
                           <span>{bank.bankName}</span>
-                          <span className="font-medium text-foreground">{formatRD(bank.totalCents)}</span>
+                          <span className="font-medium text-foreground">{formatMoney(bank.totalCents)}</span>
                         </div>
                       ))}
                     </div>
@@ -141,7 +142,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Efectivo recibido</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.collections.arEfectivoCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.collections.arEfectivoCents)}</div>
             </CardContent>
           </Card>
 
@@ -150,7 +151,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Pagos con tarjeta</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.collections.arTarjetaCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.collections.arTarjetaCents)}</div>
             </CardContent>
           </Card>
 
@@ -159,7 +160,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm text-muted-foreground">Transferencias</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-semibold">{formatRD(data.collections.arTransferenciaCents)}</div>
+              <div className="text-2xl font-semibold">{formatMoney(data.collections.arTransferenciaCents)}</div>
             </CardContent>
           </Card>
 
@@ -168,7 +169,7 @@ export default async function DailyClosePage({
               <CardTitle className="text-sm font-semibold text-primary">Total cobrado</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary">{formatRD(data.collections.totalCents)}</div>
+              <div className="text-2xl font-bold text-primary">{formatMoney(data.collections.totalCents)}</div>
               <div className="mt-1 text-xs text-muted-foreground">
                 {data.collections.arPaymentsCount} abonos recibidos
               </div>
@@ -187,7 +188,7 @@ export default async function DailyClosePage({
                 <div key={item.method} className="rounded-md border p-3">
                   <div className="flex items-center justify-between gap-4">
                     <span className="font-medium">{item.label}</span>
-                    <span className="font-semibold">{formatRD(item.totalCents)}</span>
+                    <span className="font-semibold">{formatMoney(item.totalCents)}</span>
                   </div>
 
                   {item.method === "TRANSFERENCIA" && item.banks.length > 0 ? (
@@ -195,7 +196,7 @@ export default async function DailyClosePage({
                       {item.banks.map((bank) => (
                         <div key={bank.bankName} className="flex items-center justify-between gap-4 text-muted-foreground">
                           <span>{bank.bankName}</span>
-                          <span className="font-medium text-foreground">{formatRD(bank.totalCents)}</span>
+                          <span className="font-medium text-foreground">{formatMoney(bank.totalCents)}</span>
                         </div>
                       ))}
                     </div>
@@ -219,18 +220,18 @@ export default async function DailyClosePage({
             <div className="grid gap-3 text-sm">
               <div className="flex items-center justify-between gap-4">
                 <span>Efectivo de ventas contado</span>
-                <span className="font-semibold">{formatRD(data.cashRegister.cashFromSalesCents)}</span>
+                <span className="font-semibold">{formatMoney(data.cashRegister.cashFromSalesCents)}</span>
               </div>
 
               <div className="flex items-center justify-between gap-4">
                 <span>Efectivo de abonos (créditos)</span>
-                <span className="font-semibold">{formatRD(data.cashRegister.cashFromArCents)}</span>
+                <span className="font-semibold">{formatMoney(data.cashRegister.cashFromArCents)}</span>
               </div>
 
               <div className="flex items-center justify-between gap-4 border-t-2 border-green-600/30 pt-3">
                 <span className="text-lg font-bold text-green-700 dark:text-green-400">= Efectivo total ingresado</span>
                 <span className="text-2xl font-bold text-green-700 dark:text-green-400">
-                  {formatRD(data.cashRegister.totalCashInCents)}
+                  {formatMoney(data.cashRegister.totalCashInCents)}
                 </span>
               </div>
             </div>
@@ -250,13 +251,13 @@ export default async function DailyClosePage({
               {data.cashRegister.returnsCents > 0 && (
                 <div className="flex items-center justify-between gap-4 rounded-md border p-3">
                   <span className="text-muted-foreground">Devoluciones totales</span>
-                  <span className="font-semibold text-red-600">-{formatRD(data.cashRegister.returnsCents)}</span>
+                  <span className="font-semibold text-red-600">-{formatMoney(data.cashRegister.returnsCents)}</span>
                 </div>
               )}
               {data.cashRegister.expenses.map((expense, i) => (
                 <div key={i} className="flex items-center justify-between gap-4 rounded-md border p-3">
                   <span className="text-muted-foreground">Gasto: {expense.description}</span>
-                  <span className="font-semibold text-red-600">-{formatRD(expense.amountCents)}</span>
+                  <span className="font-semibold text-red-600">-{formatMoney(expense.amountCents)}</span>
                 </div>
               ))}
             </CardContent>

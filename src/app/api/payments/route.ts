@@ -1,3 +1,7 @@
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { parseOperatingAmount, readOperatingCurrencyHeader } from "@/lib/operating-currency"
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
+import { cashRequest, cashDeviceHashFromRequest } from "@/lib/cash-context"
 import { cashErrorResponse } from "@/lib/cash-http"
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUserFromRequest } from "../_helpers/auth"
@@ -146,10 +150,10 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
-    // Convertir amount de pesos a centavos si viene como número decimal
-    const amountCents = body.amountCents ?? (body.amount ? Math.round(body.amount * 100) : undefined)
+    const currency = await getAccountOperatingCurrency(user.accountId)
+    const amountCents = body.amountCents ?? (body.amount ? parseOperatingAmount(body.amount, currency) : undefined)
     
-    if (!amountCents || amountCents <= 0) {
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_OPERATING_MINOR_AMOUNT) {
       return NextResponse.json({ error: "El monto debe ser mayor a 0" }, { status: 400 })
     }
 
@@ -188,7 +192,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "arId o saleId es requerido" }, { status: 400 })
     }
 
-    const paymentResult = await addPayment({
+    const paymentResult = await cashRequest.run({
+      trustedActor: user, deviceHash: cashDeviceHashFromRequest(request), expectedOperatingCurrency: readOperatingCurrencyHeader(request.headers),
+    }, () => addPayment({
       cashOperation: body.cashOperation,
       arId,
       amountCents,
@@ -196,7 +202,7 @@ export async function POST(request: NextRequest) {
       transferBankName: body.transferBankName || null,
       treasuryAccountId: body.treasuryAccountId || null,
       note: body.note || null,
-    }, user)
+    }, user))
 
     // Obtener el pago completo para retornarlo
     const { prisma } = await import("@/lib/db")

@@ -1,5 +1,7 @@
 "use client"
 
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+
 import { useEffect, useRef } from "react"
 import JsBarcode from "jsbarcode"
 import { useBluetoothPrint } from "@/hooks/use-bluetooth-print"
@@ -23,6 +25,7 @@ const BARCODE_LABEL_SIZES: Record<string, { width: string; height: string }> = {
 }
 
 export function BarcodeLabel({ productName, sku, reference, priceCents, labelSize = "4x2", onPrintComplete }: BarcodeLabelProps) {
+  const { format: formatMoney } = useOperatingMoney()
   const barcodeRefPreview = useRef<SVGSVGElement>(null)
   const barcodeRefPrint = useRef<SVGSVGElement>(null)
   const { handlePrint, isPrinting, isConnecting, isBluetoothSupported } = useBluetoothPrint({
@@ -63,7 +66,7 @@ export function BarcodeLabel({ productName, sku, reference, priceCents, labelSiz
   }, [sku])
 
   const formatPrice = (cents: number) => {
-    return `RD$ ${(cents / 100).toFixed(2)}`
+    return formatMoney(cents)
   }
 
   const size = BARCODE_LABEL_SIZES[labelSize] || BARCODE_LABEL_SIZES["4x2"]

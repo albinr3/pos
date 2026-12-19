@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatQty } from "@/lib/units"
 import { formatCustomerName } from "@/lib/customer-display"
 import { PrintButton } from "@/components/app/print-button"
@@ -31,6 +31,7 @@ export default async function QuoteReceiptPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, quote] = await Promise.all([
@@ -129,9 +130,9 @@ export default async function QuoteReceiptPage({
             )}
             <div className="mt-1 flex justify-between">
               <span>
-                {formatQty(Number(it.qty), it.product.unit)} x {formatRD(it.unitPriceCents)}
+                {formatQty(Number(it.qty), it.product.unit)} x {formatMoney(it.unitPriceCents)}
               </span>
-              <span className="font-semibold">{formatRD(it.lineTotalCents)}</span>
+              <span className="font-semibold">{formatMoney(it.lineTotalCents)}</span>
             </div>
           </div>
         ))}
@@ -140,27 +141,27 @@ export default async function QuoteReceiptPage({
       <div className="mt-2 space-y-1">
         <div className="flex justify-between">
           <span>Subtotal</span>
-          <span>{formatRD(quote.subtotalCents)}</span>
+          <span>{formatMoney(quote.subtotalCents)}</span>
         </div>
         <div className="flex justify-between">
           <span>{itbisLabel}</span>
-          <span>{formatRD(quote.itbisCents)}</span>
+          <span>{formatMoney(quote.itbisCents)}</span>
         </div>
         {quote.discountTotalCents > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Descuento ({(quote.discountPercentBp / 100).toFixed(2)}%)</span>
-            <span>-{formatRD(quote.discountTotalCents)}</span>
+            <span>-{formatMoney(quote.discountTotalCents)}</span>
           </div>
         )}
         {quote.shippingCents > 0 && (
           <div className="flex justify-between">
             <span>Flete</span>
-            <span>{formatRD(quote.shippingCents)}</span>
+            <span>{formatMoney(quote.shippingCents)}</span>
           </div>
         )}
         <div className="flex justify-between border-t border-dashed pt-2 text-[18px] font-bold">
           <span>TOTAL</span>
-          <span>{formatRD(quote.totalCents)}</span>
+          <span>{formatMoney(quote.totalCents)}</span>
         </div>
       </div>
 

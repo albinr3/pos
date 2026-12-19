@@ -11,7 +11,8 @@ import { CashShiftIllustration } from "@/components/app/cash-shift-illustration"
 import { CashShiftDayNotice } from "@/components/app/cash-shift-day-notice"
 import { assertCashShiftAccess, CashShiftAccessError, resolveCashContext, type CashActorIdentity, type CashContext } from "@/lib/cash-offline"
 import { openCashShiftFromClient } from "@/lib/cash-shift-opening"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
 
 type Access = { allowed: boolean; ensureAccess: () => Promise<boolean>; handleError: (error: unknown) => boolean }
 type GateState = { status: "checking" | "ready" | "blocked"; context?: CashContext; message?: string }
@@ -24,6 +25,7 @@ export function useCashShiftAccess() {
 }
 
 export function CashShiftGate({ actor, cashControlEnabled = true, bypass = false, children }: { actor: CashActorIdentity; cashControlEnabled?: boolean; bypass?: boolean; children: ReactNode }) {
+  const { format: formatMoney } = useOperatingMoney()
   // El servidor ya confirmó Turno único: no requiere comprobar una apertura al entrar.
   // Este estado inicial no sustituye las revalidaciones por eventos ni antes de guardar.
   const [state, setState] = useState<GateState>({ status: cashControlEnabled ? "checking" : "ready" })
@@ -124,12 +126,12 @@ export function CashShiftGate({ actor, cashControlEnabled = true, bypass = false
         {canOpen && <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void openShift() }}>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-primary/10 bg-purple-primary/5 px-4 py-3">
             <div><p className="text-xs text-muted-foreground">Responsable</p><p className="text-sm font-medium">{context?.userName}</p></div>
-            <div className="text-right"><p className="text-xs text-muted-foreground">Efectivo esperado</p><p className="text-lg font-semibold tabular-nums text-purple-primary dark:text-purple-300">{formatRD(expected)}</p></div>
+            <div className="text-right"><p className="text-xs text-muted-foreground">Efectivo esperado</p><p className="text-lg font-semibold tabular-nums text-purple-primary dark:text-purple-300">{formatMoney(expected)}</p></div>
           </div>
           <Label htmlFor="cash-gate-counted">¿Cuánto efectivo recibes en la caja?</Label>
-          <PriceInput id="cash-gate-counted" valueCents={counted} onChangeCents={setCounted} maxCents={2147483647} disabled={busy} />
+          <PriceInput id="cash-gate-counted" valueCents={counted} onChangeCents={setCounted} maxCents={MAX_OPERATING_MINOR_AMOUNT} disabled={busy} />
           <p className="text-sm text-muted-foreground">Cuenta los billetes y monedas y escribe el total real. Introduce 0 solo si la caja está vacía.</p>
-          <p className="text-sm" aria-live="polite">{difference === 0 ? "El conteo coincide con el efectivo esperado." : <>Diferencia: <strong>{formatRD(Math.abs(difference))} {difference < 0 ? "menos" : "más"}</strong> que el esperado.</>}</p>
+          <p className="text-sm" aria-live="polite">{difference === 0 ? "El conteo coincide con el efectivo esperado." : <>Diferencia: <strong>{formatMoney(Math.abs(difference))} {difference < 0 ? "menos" : "más"}</strong> que el esperado.</>}</p>
           <Label htmlFor="cash-gate-note">Motivo de la diferencia {difference !== 0 ? "(obligatorio)" : "(opcional)"}</Label>
           <Input id="cash-gate-note" value={note} onChange={event => setNote(event.target.value)} disabled={busy} />
           {!online && <p role="alert" className="text-sm text-destructive">Necesitas conexión para abrir tu turno.</p>}

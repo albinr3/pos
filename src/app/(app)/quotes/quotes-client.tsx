@@ -15,12 +15,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import {
-  calcDiscountedDocumentTotalsByTaxMode,
-  formatRD,
-  normalizeDiscountPercentBp,
-  toCents,
-} from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { calcDiscountedDocumentTotalsByTaxMode, normalizeDiscountPercentBp } from "@/lib/money"
 import { formatCustomerLabel } from "@/lib/customer-display"
 import { formatQty, formatQtyNumber, parseQty, unitAllowsDecimals } from "@/lib/units"
 import { applyRecipeAdjustmentsWithScope, sortRecipeAdjustments, type RecipeApplyScope } from "@/lib/recipe-adjustment-scope"
@@ -94,6 +90,7 @@ export function QuotesClient({
   itbisRateBp?: number
   salePricesIncludeItbis?: boolean
 }) {
+  const { parse: toMinor, format: formatMoney, input: moneyInput } = useOperatingMoney()
   const router = useRouter()
   const searchParams = useSearchParams()
   const editQuoteId = searchParams.get("edit")
@@ -245,7 +242,7 @@ export function QuotesClient({
             }
           })
         )
-        setShippingInput(quote.shippingCents > 0 ? (quote.shippingCents / 100).toFixed(2) : "")
+        setShippingInput(quote.shippingCents > 0 ? moneyInput(quote.shippingCents) : "")
         setValidUntilInput(quote.validUntil ? new Date(quote.validUntil).toISOString().slice(0, 10) : "")
         setNotes(quote.notes ?? "")
         setActiveSalePricesIncludeItbis(quote.salePricesIncludeItbis ?? salePricesIncludeItbis)
@@ -338,7 +335,7 @@ export function QuotesClient({
       ),
     [cart, activeSalePricesIncludeItbis, effectiveDiscountPercentBp]
   )
-  const shippingCents = useMemo(() => toCents(shippingInput), [shippingInput])
+  const shippingCents = useMemo(() => toMinor(shippingInput), [shippingInput])
   const totalCents = useMemo(() => itemsTotalCents + shippingCents, [itemsTotalCents, shippingCents])
   const itbisLabel = useMemo(() => {
     const modeLabel = activeSalePricesIncludeItbis ? "incluido" : "no incluido"
@@ -654,7 +651,7 @@ export function QuotesClient({
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
-                            <div className="text-sm font-semibold">{formatRD(p.priceCents)}</div>
+                            <div className="text-sm font-semibold">{formatMoney(p.priceCents)}</div>
                             <Plus className="h-4 w-4 text-muted-foreground" />
                           </div>
                         </button>
@@ -710,7 +707,7 @@ export function QuotesClient({
                           </div>
                           <div className="p-3 space-y-1">
                             <div className="font-medium text-sm truncate">{p.name}</div>
-                            <div className="text-sm font-semibold text-purple-primary">{formatRD(p.priceCents)}</div>
+                            <div className="text-sm font-semibold text-purple-primary">{formatMoney(p.priceCents)}</div>
                             <div className="text-xs text-muted-foreground">
                               {formatQty(p.stock, (p.unit as UnitType) ?? UnitType.UNIDAD)} disponible
                             </div>
@@ -772,7 +769,7 @@ export function QuotesClient({
                             </div>
                             <div className="p-3 space-y-1">
                               <div className="font-medium text-sm truncate">{p.name}</div>
-                              <div className="text-sm font-semibold text-purple-primary">{formatRD(p.priceCents)}</div>
+                              <div className="text-sm font-semibold text-purple-primary">{formatMoney(p.priceCents)}</div>
                               <div className="text-xs text-muted-foreground">
                                 {formatQty(p.stock, (p.unit as UnitType) ?? UnitType.UNIDAD)} disponible
                               </div>
@@ -895,12 +892,12 @@ export function QuotesClient({
                               />
                             </div>
                           ) : (
-                            <div className="text-sm text-muted-foreground">{formatRD(c.unitPriceCents)}</div>
+                            <div className="text-sm text-muted-foreground">{formatMoney(c.unitPriceCents)}</div>
                           )}
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-2">
-                        <div className="text-sm font-semibold">{formatRD(Math.round(c.unitPriceCents * c.qty))}</div>
+                        <div className="text-sm font-semibold">{formatMoney(Math.round(c.unitPriceCents * c.qty))}</div>
                         {c.recipeItems.length > 0 && (
                           <Button type="button" variant="outline" size="sm" onClick={() => openRecipeDialogForCartItem(c)}>
                             Personalizar
@@ -961,7 +958,7 @@ export function QuotesClient({
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="text-4xl font-semibold tracking-tight" suppressHydrationWarning>
-              {formatRD(totalCents)}
+              {formatMoney(totalCents)}
             </div>
             {viewMode === "grid" && cart.length > 0 && (
               <div className="rounded-md border p-3 space-y-2 max-h-[200px] overflow-y-auto">
@@ -970,7 +967,7 @@ export function QuotesClient({
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{c.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        {formatQtyNumber(c.qty, c.unit)} x {formatRD(c.unitPriceCents)}
+                        {formatQtyNumber(c.qty, c.unit)} x {formatMoney(c.unitPriceCents)}
                       </div>
                       {c.recipeItems.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
@@ -987,7 +984,7 @@ export function QuotesClient({
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className="text-sm font-semibold">{formatRD(Math.round(c.unitPriceCents * c.qty))}</div>
+                      <div className="text-sm font-semibold">{formatMoney(Math.round(c.unitPriceCents * c.qty))}</div>
                       <Button
                         type="button"
                         variant="ghost"
@@ -1027,28 +1024,28 @@ export function QuotesClient({
             <div className="grid gap-1 text-sm text-muted-foreground">
               <div className="flex items-center justify-between">
                 <span>Subtotal</span>
-                <span suppressHydrationWarning>{formatRD(subtotalCents)}</span>
+                <span suppressHydrationWarning>{formatMoney(subtotalCents)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span>{itbisLabel}</span>
-                <span suppressHydrationWarning>{formatRD(itbisCents)}</span>
+                <span suppressHydrationWarning>{formatMoney(itbisCents)}</span>
               </div>
               {discountTotalCents > 0 && (
                 <div className="flex items-center justify-between text-emerald-700">
                   <span>Descuento ({(effectiveDiscountPercentBp / 100).toFixed(2)}%)</span>
-                  <span suppressHydrationWarning>-{formatRD(discountTotalCents)}</span>
+                  <span suppressHydrationWarning>-{formatMoney(discountTotalCents)}</span>
                 </div>
               )}
               {shippingCents > 0 && (
                 <div className="flex items-center justify-between">
                   <span>Flete</span>
-                  <span suppressHydrationWarning>{formatRD(shippingCents)}</span>
+                  <span suppressHydrationWarning>{formatMoney(shippingCents)}</span>
                 </div>
               )}
               <Separator />
               <div className="flex items-center justify-between text-base font-semibold text-foreground">
                 <span>Total</span>
-                <span suppressHydrationWarning>{formatRD(totalCents)}</span>
+                <span suppressHydrationWarning>{formatMoney(totalCents)}</span>
               </div>
             </div>
             <Button

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { PriceInput } from "@/components/app/price-input"
 import { assertNoCashOpeningPending } from "@/lib/cash-shift-opening"
 import { refreshCashContext, type CashContext } from "@/lib/cash-offline"
-import { formatRD } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import type { previewCashActivation } from "@/lib/cash-shifts"
 
 type Preview = Awaited<ReturnType<typeof previewCashActivation>>
@@ -15,6 +15,7 @@ type Props = { context: CashContext; onActivated: (context: CashContext) => void
 
 // Ajustes y Cuadre diario comparten la misma revisión para no omitir sus validaciones.
 export function CashControlActivation({ context, onActivated, onCancel }: Props) {
+  const { format: formatMoney, currency } = useOperatingMoney()
   const id = useId()
   const [preview, setPreview] = useState<Preview>()
   const [accountId, setAccountId] = useState(context.treasuryAccountId ?? "")
@@ -84,13 +85,13 @@ export function CashControlActivation({ context, onActivated, onCancel }: Props)
       <p className="text-sm">Las operaciones anteriores a la primera activación conservarán su historial. Como entonces no había turnos registrados, no se asignarán a ninguno.</p>
       {preview.unclassified > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"><p className="font-medium">Revisa {preview.unclassified} operación(es) anteriores</p><p>No tienen un movimiento de dinero identificado en una cuenta. Algunas pueden no haber movido dinero; otras pueden no tener una cuenta registrada. Sus importes no se asignan automáticamente, así que revisa los saldos antes de continuar.</p></div>}
       {preview.future > 0 && <p className="text-red-700 dark:text-red-300">Revisa {preview.future} operación(es) con fecha futura antes de activar.</p>}
-      <div className="grid gap-1 text-sm"><p className="font-medium">Saldos calculados por el sistema</p><p className="text-muted-foreground">Se basan en los movimientos con cuenta identificada. Compara el saldo de caja con el dinero que tienes físicamente.</p><ul>{preview.accounts.map(a => <li key={a.id}>{a.name}: <strong>{formatRD(a.balanceCents)}</strong></li>)}</ul></div>
+      <div className="grid gap-1 text-sm"><p className="font-medium">Saldos calculados por el sistema</p><p className="text-muted-foreground">Se basan en los movimientos con cuenta identificada. Compara el saldo de caja con el dinero que tienes físicamente.</p><ul>{preview.accounts.map(a => <li key={a.id}>{a.name}: <strong>{formatMoney(a.balanceCents)}</strong></li>)}</ul></div>
       <Label htmlFor={`${id}-account`}>Caja que usarán los empleados</Label>
-      <select id={`${id}-account`} disabled={busy} className="w-full min-w-0 rounded-md border bg-background p-2" value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">Selecciona una caja</option>{preview.accounts.filter(a => a.type === "CAJA" && a.isActive && a.currency === "DOP" && (!context.treasuryAccountId || a.id === context.treasuryAccountId)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-      {activationAccount && <p className="text-sm">Para <strong>{activationAccount.name}</strong>, el sistema calcula <strong>{formatRD(activationAccount.balanceCents)}</strong>.</p>}
+      <select id={`${id}-account`} disabled={busy} className="w-full min-w-0 rounded-md border bg-background p-2" value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">Selecciona una caja</option>{preview.accounts.filter(a => a.type === "CAJA" && a.isActive && a.currency === currency.code && (!context.treasuryAccountId || a.id === context.treasuryAccountId)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      {activationAccount && <p className="text-sm">Para <strong>{activationAccount.name}</strong>, el sistema calcula <strong>{formatMoney(activationAccount.balanceCents)}</strong>.</p>}
       <Label htmlFor={`${id}-counted`}>¿Cuánto efectivo hay en la caja?</Label><PriceInput id={`${id}-counted`} disabled={busy} valueCents={counted} onChangeCents={value => { setCounted(value); setCountEntered(true) }} />
-      <p className="text-sm text-muted-foreground">Cuenta los billetes y monedas y escribe el total real. {activationAccount && activationAccount.balanceCents >= 0 && <>Si cuentas {formatRD(activationAccount.balanceCents)}, introduce ese mismo monto. </>}Escribe 0 solo si la caja está vacía.</p>
-      {countEntered && activationDifference !== null && <p className="text-sm" aria-live="polite">{activationDifference === 0 ? "El efectivo contado coincide con el saldo calculado." : <>Diferencia: <strong>{formatRD(Math.abs(activationDifference))} {activationDifference < 0 ? "menos" : "más"}</strong> que el saldo calculado. Explica el motivo; la diferencia se registrará al activar.</>}</p>}
+      <p className="text-sm text-muted-foreground">Cuenta los billetes y monedas y escribe el total real. {activationAccount && activationAccount.balanceCents >= 0 && <>Si cuentas {formatMoney(activationAccount.balanceCents)}, introduce ese mismo monto. </>}Escribe 0 solo si la caja está vacía.</p>
+      {countEntered && activationDifference !== null && <p className="text-sm" aria-live="polite">{activationDifference === 0 ? "El efectivo contado coincide con el saldo calculado." : <>Diferencia: <strong>{formatMoney(Math.abs(activationDifference))} {activationDifference < 0 ? "menos" : "más"}</strong> que el saldo calculado. Explica el motivo; la diferencia se registrará al activar.</>}</p>}
       <Label htmlFor={`${id}-note`}>Motivo de la diferencia {countEntered && activationDifference !== null && activationDifference !== 0 ? "(obligatorio)" : "(solo si hay diferencia)"}</Label><Input id={`${id}-note`} disabled={busy} value={note} onChange={e => setNote(e.target.value)} />
       <p className="text-sm text-muted-foreground">Antes de activar, sincroniza las ventas y los abonos pendientes de todos los dispositivos. Los turnos se usan desde la web.</p>
       <p className="text-sm font-semibold">Una vez activado, no podrás volver al modo Turno único</p>

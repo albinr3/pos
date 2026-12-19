@@ -4,7 +4,7 @@ import { PaymentMethod } from "@prisma/client"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateDO, formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
 import { formatCustomerName } from "@/lib/customer-display"
 import { DownloadReceiptPdfButton } from "@/components/app/download-receipt-pdf-button"
@@ -44,6 +44,7 @@ export default async function SaleReceiptPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, sale] = await Promise.all([
@@ -175,9 +176,9 @@ export default async function SaleReceiptPage({
             )}
             <div className="mt-1 flex justify-between">
               <span>
-                {decimalToNumber(it.qty)} x {formatRD(it.unitPriceCents)}
+                {decimalToNumber(it.qty)} x {formatMoney(it.unitPriceCents)}
               </span>
-              <span className="font-semibold">{formatRD(it.lineTotalCents)}</span>
+              <span className="font-semibold">{formatMoney(it.lineTotalCents)}</span>
             </div>
           </div>
         ))}
@@ -187,34 +188,34 @@ export default async function SaleReceiptPage({
         {sale.discountTotalCents > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Descuento ({(sale.discountPercentBp / 100).toFixed(2)}%)</span>
-            <span>-{formatRD(sale.discountTotalCents)}</span>
+            <span>-{formatMoney(sale.discountTotalCents)}</span>
           </div>
         )}
         <div className="flex justify-between">
           <span>Subtotal</span>
-          <span>{formatRD((company?.showItbisOnReceipts ?? true) ? sale.subtotalCents : (sale.subtotalCents + sale.itbisCents))}</span>
+          <span>{formatMoney((company?.showItbisOnReceipts ?? true) ? sale.subtotalCents : (sale.subtotalCents + sale.itbisCents))}</span>
         </div>
         {(company?.showItbisOnReceipts ?? true) && (
           <div className="flex justify-between">
             <span>{itbisLabel}</span>
-            <span>{formatRD(sale.itbisCents)}</span>
+            <span>{formatMoney(sale.itbisCents)}</span>
           </div>
         )}
         {sale.shippingCents > 0 && (
           <div className="flex justify-between">
             <span>Flete</span>
-            <span>{formatRD(sale.shippingCents)}</span>
+            <span>{formatMoney(sale.shippingCents)}</span>
           </div>
         )}
         {sale.legalTipCents > 0 && (
           <div className="flex justify-between">
             <span>Propina legal (10%)</span>
-            <span>{formatRD(sale.legalTipCents)}</span>
+            <span>{formatMoney(sale.legalTipCents)}</span>
           </div>
         )}
         <div className="flex justify-between border-t border-dashed pt-2 text-[18px] font-bold">
           <span>TOTAL</span>
-          <span>{formatRD(sale.totalCents)}</span>
+          <span>{formatMoney(sale.totalCents)}</span>
         </div>
       </div>
 
@@ -226,7 +227,7 @@ export default async function SaleReceiptPage({
               {splitPayments.map((p, idx) => (
                 <span key={p.id}>
                   {idx > 0 && " + "}
-                  {formatPaymentWithBank(p.method, p.transferBankName)} {formatRD(p.amountCents)}
+                  {formatPaymentWithBank(p.method, p.transferBankName)} {formatMoney(p.amountCents)}
                 </span>
               ))}
             </div>

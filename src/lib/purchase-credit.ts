@@ -1,7 +1,9 @@
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
 import { createHash } from "node:crypto"
 import { Prisma, type PaymentMethod } from "@prisma/client"
 import { type CashActor } from "@/lib/cash-context"
 import { hasPermission, type PermissionKey } from "@/lib/permissions"
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
 
 export type PurchaseActor = CashActor
 export class PurchaseError extends Error {
@@ -11,7 +13,7 @@ export function purchasePermit(actor: PurchaseActor, permission: PermissionKey) 
   if (!hasPermission(actor, permission)) throw new PurchaseError("FORBIDDEN", "No tienes permiso para esta operación", 403)
 }
 export function moneyCents(value: unknown, allowZero = false): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value > 2147483647 || value < (allowZero ? 0 : 1)) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value > MAX_OPERATING_MINOR_AMOUNT || value < (allowZero ? 0 : 1)) {
     throw new PurchaseError("INVALID_AMOUNT", "Introduce un importe válido en centavos")
   }
   return value
@@ -68,7 +70,10 @@ export async function supplierPaymentAccount(tx: Prisma.TransactionClient, actor
   if (typeof accountId !== "string" || !accountId) throw new PurchaseError("PAYMENT_ACCOUNT_REQUIRED", "Selecciona una cuenta de tesorería")
   const account = await tx.treasuryAccount.findFirst({ where: { accountId: actor.accountId, id: accountId, isActive: true } })
   if (!account) throw new PurchaseError("INVALID_PAYMENT_ACCOUNT", "La cuenta de pago no existe o está inactiva")
-  if (account.currency !== "DOP" || (method === "EFECTIVO" ? account.type !== "CAJA" : account.type !== "BANCO")) throw new PurchaseError("INVALID_PAYMENT_ACCOUNT", "Usa una caja en efectivo o un banco para pagos digitales en DOP")
+  const { code } = await getAccountOperatingCurrency(actor.accountId, tx)
+  if (account.currency !== code || (method === "EFECTIVO" ? account.type !== "CAJA" : account.type !== "BANCO")) {
+    throw new PurchaseError("INVALID_PAYMENT_ACCOUNT", `Usa una caja en efectivo o un banco para pagos digitales en ${code}`)
+  }
   return { account, method: method as PaymentMethod }
 }
 export type CreditPurchaseInput = {
@@ -95,7 +100,7 @@ export function validatePurchaseItems(items: unknown): asserts items is Array<{ 
     for (const key of ["discountPercentBp", "salePriceCents", "saleMarginBp"]) {
       const value = item[key]
       if (value !== undefined && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)) throw new PurchaseError("INVALID_ITEMS", "Los precios, descuentos y márgenes deben ser enteros no negativos")
-      const maximum = key === "discountPercentBp" ? 10000 : key === "saleMarginBp" ? 50000 : 2147483647
+      const maximum = key === "discountPercentBp" ? 10000 : key === "saleMarginBp" ? 50000 : MAX_OPERATING_MINOR_AMOUNT
       if (value !== undefined && value > maximum) throw new PurchaseError("INVALID_ITEMS", "Precio, descuento o margen fuera de rango")
     }
   }

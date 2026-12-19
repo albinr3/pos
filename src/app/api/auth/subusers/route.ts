@@ -3,6 +3,7 @@ import { getOrCreateAccount, listSubUsers } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { isAccountIdentityDeleted } from "@/lib/account-deletion-guard"
 import { corsHeaders, requestClerkUserId } from "@/lib/mobile-clerk-auth"
+import { operatingCurrencySelectionEnabled } from "@/lib/account-operating-currency"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ account: { id: account.id, name: account.name }, users: users.map(u => ({
       id: u.id, name: u.name, username: u.username, role: u.role, isOwner: u.isOwner, email: u.email,
     })),
-      needsSetup: users.length === 0, needsInitialSetup }, { headers: corsHeaders })
+      needsSetup: users.length === 0, needsInitialSetup, operatingCurrencySelectionEnabled: operatingCurrencySelectionEnabled() }, { headers: corsHeaders })
   } catch (error) {
     console.error("Error en GET /api/auth/subusers", error)
     return NextResponse.json({ error: "Error al obtener usuarios" }, { status: 500, headers: corsHeaders })

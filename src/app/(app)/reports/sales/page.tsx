@@ -3,7 +3,8 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
+import { getCurrentUser } from "@/lib/auth"
 import { formatCustomerName } from "@/lib/customer-display"
 
 import { ReportDateRangeFilter } from "../filter-client"
@@ -21,6 +22,7 @@ export default async function SalesReportPage({
   const sp = await searchParams
   const typeFilter = sp.type === "CONTADO" || sp.type === "CREDITO" ? sp.type : undefined
   const data = await getSalesReport({ from: sp.from, to: sp.to, type: typeFilter })
+  const formatMoney = await getOperatingMoneyFormatter((await getCurrentUser())?.accountId)
 
   const buildFilterHref = (nextType?: "CONTADO" | "CREDITO") => {
     const params = new URLSearchParams()
@@ -54,9 +56,9 @@ export default async function SalesReportPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Total: {formatRD(data.totalCents)} ({data.count} facturas)</CardTitle>
+          <CardTitle>Total: {formatMoney(data.totalCents)} ({data.count} facturas)</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Propina legal cobrada en el rango: {formatRD(data.legalTipTotalCents ?? 0)}
+            Propina legal cobrada en el rango: {formatMoney(data.legalTipTotalCents ?? 0)}
           </p>
         </CardHeader>
         <CardContent>
@@ -77,7 +79,7 @@ export default async function SalesReportPage({
                     <TableCell className="font-medium">{s.invoiceCode}</TableCell>
                     <TableCell>{formatCustomerName(s.customer)}</TableCell>
                     <TableCell>{s.type === "CREDITO" ? "Crédito" : "Contado"}</TableCell>
-                    <TableCell className="text-right">{formatRD(s.totalCents)}</TableCell>
+                    <TableCell className="text-right">{formatMoney(s.totalCents)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button asChild size="sm" variant="secondary">

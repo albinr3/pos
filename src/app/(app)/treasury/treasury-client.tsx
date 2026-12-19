@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 
 import {
   createTreasuryTransfer,
@@ -94,6 +94,7 @@ function getMovementSourceLabel(source: string) {
 }
 
 export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: boolean }) {
+  const { parse: toMinor, format: formatMoney, currency } = useOperatingMoney()
   const [accounts, setAccounts] = useState<TreasuryAccountRow[]>([])
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
   const [fromDate, setFromDate] = useState(TODAY)
@@ -183,7 +184,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
   )
 
   function resetAccountForm() {
-    setAccountForm(EMPTY_FORM)
+    setAccountForm({ ...EMPTY_FORM, currency: currency.code })
     setNewAccountOpeningAmount("")
     setNewAccountOpeningDate(TODAY)
   }
@@ -258,7 +259,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             currency: accountForm.currency,
             bankName: accountForm.bankName || null,
             accountNumber: accountForm.accountNumber || null,
-            openingBalanceCents: toCents(newAccountOpeningAmount || "0"),
+            openingBalanceCents: toMinor(newAccountOpeningAmount || "0"),
             openingBalanceDate: new Date(`${newAccountOpeningDate}T00:00:00`),
           })
           toast({ title: "Cuenta creada" })
@@ -296,7 +297,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
       try {
         await setTreasuryOpeningBalance({
           treasuryAccountId: openingAccountId,
-          amountCents: toCents(openingAmount),
+          amountCents: toMinor(openingAmount),
           effectiveAt: new Date(`${openingDate}T00:00:00`),
           note: openingNote || null,
         })
@@ -338,7 +339,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
       return
     }
 
-    const amountCents = toCents(transferAmount || "0")
+    const amountCents = toMinor(transferAmount || "0")
     if (amountCents <= 0) {
       toast({ title: "Error", description: "El monto debe ser mayor que cero", variant: "destructive" })
       return
@@ -358,8 +359,8 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
         if (projection.willBeNegative) {
           const confirmed = window.confirm(
             `La cuenta "${projection.fromTreasuryAccountName}" quedará en negativo.\n\n` +
-              `Saldo antes: ${formatRD(projection.sourceBalanceCents)}\n` +
-              `Saldo proyectado: ${formatRD(projection.projectedSourceBalanceCents)}\n\n` +
+              `Saldo antes: ${formatMoney(projection.sourceBalanceCents)}\n` +
+              `Saldo proyectado: ${formatMoney(projection.projectedSourceBalanceCents)}\n\n` +
               "¿Deseas continuar?"
           )
           if (!confirmed) return
@@ -475,7 +476,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             <CardTitle className="text-sm text-muted-foreground">Entradas del período</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold">{formatRD(totals?.inCents ?? 0)}</div>
+            <div className="text-2xl font-semibold">{formatMoney(totals?.inCents ?? 0)}</div>
           </CardContent>
         </Card>
         <Card>
@@ -483,7 +484,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             <CardTitle className="text-sm text-muted-foreground">Salidas del período</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold">{formatRD(totals?.outCents ?? 0)}</div>
+            <div className="text-2xl font-semibold">{formatMoney(totals?.outCents ?? 0)}</div>
           </CardContent>
         </Card>
         <Card>
@@ -491,7 +492,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             <CardTitle className="text-sm text-muted-foreground">Saldo esperado acumulado</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold">{formatRD(totals?.balanceCents ?? 0)}</div>
+            <div className="text-2xl font-semibold">{formatMoney(totals?.balanceCents ?? 0)}</div>
           </CardContent>
         </Card>
       </div>
@@ -526,9 +527,9 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
                       </div>
                     </TableCell>
                     <TableCell>{account.type}</TableCell>
-                    <TableCell>{formatRD(account.inCents)}</TableCell>
-                    <TableCell>{formatRD(account.outCents)}</TableCell>
-                    <TableCell className="font-semibold">{formatRD(account.balanceCents)}</TableCell>
+                    <TableCell>{formatMoney(account.inCents)}</TableCell>
+                    <TableCell>{formatMoney(account.outCents)}</TableCell>
+                    <TableCell className="font-semibold">{formatMoney(account.balanceCents)}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => openEditAccount(accounts.find((x) => x.id === account.id) || ({
                         id: account.id,
@@ -582,7 +583,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             </Select>
           </div>
           <div className="grid gap-1">
-            <Label>Monto RD$</Label>
+            <Label>Monto ({currency.code})</Label>
             <Input value={openingAmount} onChange={(e) => setOpeningAmount(e.target.value)} inputMode="decimal" />
           </div>
           <div className="grid gap-1">
@@ -656,7 +657,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             </Select>
           </div>
           <div className="grid gap-1">
-            <Label>Monto RD$</Label>
+            <Label>Monto ({currency.code})</Label>
             <Input value={transferAmount} onChange={(e) => setTransferAmount(e.target.value)} inputMode="decimal" />
           </div>
           <div className="grid gap-1">
@@ -722,7 +723,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
                     <TableCell>{movement.method || "-"}</TableCell>
                     <TableCell className={movement.direction === "IN" ? "text-emerald-600" : "text-red-600"}>
                       {movement.direction === "IN" ? "+" : "-"}
-                      {formatRD(movement.amountCents)}
+                      {formatMoney(movement.amountCents)}
                     </TableCell>
                     <TableCell className="text-right">
                       {movement.canReverseTransfer && movement.transferId ? (
@@ -789,7 +790,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
               <div className="grid gap-1">
                 <Label>Moneda</Label>
                 <Input
-                  value={accountForm.currency}
+                  value={currency.code === "DOP" ? accountForm.currency : currency.code} disabled={currency.code !== "DOP"}
                   onChange={(e) => setAccountForm((prev) => ({ ...prev, currency: e.target.value }))}
                 />
               </div>
@@ -828,7 +829,7 @@ export function TreasuryClient({ openNewAccount = false }: { openNewAccount?: bo
             {!accountForm.id && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
-                  <Label>Saldo inicial RD$ (obligatorio)</Label>
+                  <Label>Saldo inicial ({currency.code}) (obligatorio)</Label>
                   <Input
                     value={newAccountOpeningAmount}
                     onChange={(e) => setNewAccountOpeningAmount(e.target.value)}

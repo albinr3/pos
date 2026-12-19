@@ -1,5 +1,7 @@
 "use client"
 
+import { useOperatingCurrency } from "@/components/app/operating-currency-provider"
+
 import { OnboardingCompletionSync } from "@/components/app/onboarding-completion-sync"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -143,6 +145,7 @@ type AppShellProps = PropsWithChildren<{
 }>
 
 export function AppShell({ children, billingState }: AppShellProps) {
+  const currency = useOperatingCurrency()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -505,7 +508,7 @@ export function AppShell({ children, billingState }: AppShellProps) {
             </nav>
             <Separator />
             <div className="px-6 py-4 text-xs text-muted-foreground">
-              Local (1 PC) · RD$
+              Local (1 PC) · {currency.code}
             </div>
           </div>
         </aside>
@@ -626,7 +629,7 @@ export function AppShell({ children, billingState }: AppShellProps) {
                   </Button>
                 </nav>
                 <Separator className="flex-shrink-0" />
-                <div className="px-6 py-4 text-xs text-muted-foreground flex-shrink-0">Local (1 PC) · RD$</div>
+                <div className="px-6 py-4 text-xs text-muted-foreground flex-shrink-0">Local (1 PC) · {currency.code}</div>
               </SheetContent>
             </Sheet>
 

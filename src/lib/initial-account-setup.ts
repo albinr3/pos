@@ -3,14 +3,18 @@ import { ALL_PERMISSION_KEYS } from "@/lib/permissions"
 import { createBillingSubscription } from "@/lib/billing"
 import { accountIdentityHash, withAccountIdentityLock } from "@/lib/account-deletion-guard"
 import { logAuditEvent } from "@/lib/audit-log"
+import { accountOperatingCurrency, initialOperatingMarket } from "@/lib/account-operating-currency"
 
 export class SetupError extends Error {
   constructor(public code: "deleted" | "configured") { super(code) }
 }
 
-export async function setupInitialAccount({ clerkUserId, account, businessName, whatsappPhone, email }: {
+export async function setupInitialAccount({ clerkUserId, account, businessName, whatsappPhone, email, operatingCountry, operatingCurrency }: {
   clerkUserId: string; account: { id: string }; businessName: string; whatsappPhone: string; email: string | null
+  operatingCountry?: unknown; operatingCurrency?: unknown
 }) {
+  const market = initialOperatingMarket(operatingCountry, operatingCurrency)
+  const taxRate = market[0] === "DO" ? 1800 : 0
   const bcrypt = await import("bcryptjs")
   const passwordHash = await bcrypt.hash("1234", 10)
   const ownerPermissions = Object.fromEntries(ALL_PERMISSION_KEYS.map((key) => [key, true]))
@@ -25,20 +29,24 @@ export async function setupInitialAccount({ clerkUserId, account, businessName, 
       // Contar también usuarios inactivos evita recrear el administrador en una cuenta existente.
       if (userCount > 0 || onboarding?.initialSetupCompletedAt) throw new SetupError("configured")
 
-      await tx.account.update({
+      const updatedAccount = await tx.account.update({
         where: { id: account.id },
-        data: { name: businessName, ownerEmail: email },
+        data: {
+          name: businessName, ownerEmail: email, operatingCountry: market[0], operatingCurrency: market[2],
+          operatingCurrencyRevision: market[0] === "DO" ? 0 : 1,
+        },
       })
       await tx.companySettings.upsert({
         where: { accountId: account.id },
-        update: { name: businessName, phone: whatsappPhone },
+        update: { name: businessName, phone: whatsappPhone, itbisRateBp: taxRate, showItbisOnReceipts: market[0] === "DO" },
         create: {
           accountId: account.id,
           name: businessName,
           phone: whatsappPhone,
           address: "",
           allowNegativeStock: false,
-          itbisRateBp: 1800,
+          itbisRateBp: taxRate,
+          showItbisOnReceipts: market[0] === "DO",
           salePricesIncludeItbis: true,
           legalTipEnabled: false,
         },
@@ -85,6 +93,9 @@ export async function setupInitialAccount({ clerkUserId, account, businessName, 
           accountId: account.id,
           productId: demoSequence.lastNumber - 2 + index,
           ...product,
+          priceCents: product.priceCents / 10 ** (2 - market[5]),
+          costCents: product.costCents / 10 ** (2 - market[5]),
+          itbisRateBp: taxRate,
           stock: 10,
           minStock: 0,
           productKind: ProductKind.BASIC,
@@ -106,7 +117,7 @@ export async function setupInitialAccount({ clerkUserId, account, businessName, 
         },
         update: { initialSetupCompletedAt: new Date(), demoProductsSeededAt: new Date(), mobileAutoStartEligible: true },
       })
-      return { owner, subscription, created: true }
+      return { owner, subscription, operatingCurrency: accountOperatingCurrency(updatedAccount), created: true }
   })
   // Ambos efectos suceden únicamente después de confirmar la transacción.
   try {

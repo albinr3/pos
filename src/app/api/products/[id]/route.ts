@@ -1,3 +1,5 @@
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { operatingAmountToMajor, parseOperatingAmount } from "@/lib/operating-currency"
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUserFromRequest } from "../../_helpers/auth"
 import { setProductSaleAvailability, upsertProduct } from "@/app/(app)/products/actions"
@@ -23,6 +25,7 @@ export async function PUT(
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
 
     const { id } = await params
     const body = await request.json()
@@ -34,8 +37,8 @@ export async function PUT(
     }
     
     // Convertir precio de pesos a centavos si viene como número decimal
-    const priceCents = body.priceCents ?? (body.price ? Math.round(body.price * 100) : undefined)
-    const costCents = body.costCents ?? (body.cost ? Math.round(body.cost * 100) : undefined)
+    const priceCents = body.priceCents ?? (body.price ? parseOperatingAmount(body.price, currency) : undefined)
+    const costCents = body.costCents ?? (body.cost ? parseOperatingAmount(body.cost, currency) : undefined)
     let resolvedCategoryInternalId: string | null = null
 
     if (hasValue(body.categoryId)) {
@@ -105,9 +108,9 @@ export async function PUT(
       name: product.name,
       sku: product.sku,
       reference: product.reference,
-      price: Number(product.priceCents) / 100,
+      price: operatingAmountToMajor(Number(product.priceCents), currency),
       priceCents: Number(product.priceCents),
-      cost: Number(product.costCents) / 100,
+      cost: operatingAmountToMajor(Number(product.costCents), currency),
       costCents: Number(product.costCents),
       stock: product.stock instanceof Decimal ? product.stock.toNumber() : Number(product.stock),
       minStock: product.minStock instanceof Decimal ? product.minStock.toNumber() : Number(product.minStock),

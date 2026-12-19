@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react"
 import { Input } from "@/components/ui/input"
-import { toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 
 export function PriceInput({
   id,
@@ -19,16 +19,17 @@ export function PriceInput({
   maxCents?: number
   className?: string
 }) {
+  const { parse: toMinor, input: formatInput, currency } = useOperatingMoney()
   const [inputValue, setInputValue] = useState<string>("")
   const isUserTypingRef = useRef(false)
 
   // Sincronizar el valor del input cuando valueCents cambia externamente (solo si no está escribiendo)
   useEffect(() => {
     if (!isUserTypingRef.current) {
-      const formatted = (valueCents / 100).toFixed(2)
+      const formatted = formatInput(valueCents)
       setInputValue(formatted)
     }
-  }, [valueCents])
+  }, [valueCents, formatInput])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let newValue = e.target.value
@@ -53,22 +54,23 @@ export function PriceInput({
       newValue = cleaned
     }
 
-    // Limitar a 2 decimales
-    if (parts.length === 2 && parts[1].length > 2) {
-      newValue = parts[0] + "." + parts[1].substring(0, 2)
+    if (currency.minorUnits === 0) newValue = parts[0]
+    else if (parts.length === 2 && parts[1].length > currency.minorUnits) {
+      newValue = parts[0] + "." + parts[1].substring(0, currency.minorUnits)
     }
 
     isUserTypingRef.current = true
     setInputValue(newValue)
 
-    const cents = toCents(newValue)
+    const cents = toMinor(newValue)
+    if (!Number.isSafeInteger(cents)) return
     // Si hay un máximo, limitar el valor
     const finalCents = maxCents !== undefined ? Math.min(cents, maxCents) : cents
     onChangeCents(finalCents)
 
     // Si se limitó el valor, actualizar el input mostrado
     if (maxCents !== undefined && cents > maxCents) {
-      const limitedValue = (finalCents / 100).toFixed(2)
+      const limitedValue = formatInput(finalCents)
       setInputValue(limitedValue)
     }
   }
@@ -76,9 +78,13 @@ export function PriceInput({
   const handleBlur = () => {
     // Al perder el foco, formatear el valor correctamente
     isUserTypingRef.current = false
-    const cents = toCents(inputValue)
+    const cents = toMinor(inputValue)
+    if (!Number.isSafeInteger(cents)) {
+      setInputValue(formatInput(valueCents))
+      return
+    }
     const finalCents = maxCents !== undefined ? Math.min(cents, maxCents) : cents
-    const formatted = (finalCents / 100).toFixed(2)
+    const formatted = formatInput(finalCents)
     setInputValue(formatted)
     // Asegurar que el valor final sea el correcto
     onChangeCents(finalCents)
@@ -90,7 +96,7 @@ export function PriceInput({
       value={inputValue}
       onChange={handleChange}
       onBlur={handleBlur}
-      inputMode="decimal"
+      inputMode={currency.minorUnits ? "decimal" : "numeric"}
       disabled={disabled}
       type="text"
       className={className}

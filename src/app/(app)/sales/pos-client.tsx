@@ -26,13 +26,8 @@ import { Separator } from "@/components/ui/separator"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import {
-  calcPercentAmountCents,
-  calcDiscountedDocumentTotalsByTaxMode,
-  formatRD,
-  normalizeDiscountPercentBp,
-  toCents,
-} from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+import { calcPercentAmountCents, calcDiscountedDocumentTotalsByTaxMode, normalizeDiscountPercentBp } from "@/lib/money"
 import {
   CREATE_TREASURY_ACCOUNT_OPTION_VALUE,
   CREATE_TREASURY_ACCOUNT_URL,
@@ -201,6 +196,7 @@ export function PosClient({
   onboardingAccountId?: string | null
 }) {
   const cashAccess = useCashShiftAccess()
+  const { parse: toMinor, format: formatMoney, input: formatInput, currency, step: moneyStep } = useOperatingMoney()
   const isOnline = useOnlineStatus()
   const [mounted, setMounted] = useState(false)
   const [query, setQuery] = useState("")
@@ -245,6 +241,7 @@ export function PosClient({
   const [discountMode, setDiscountMode] = useState<DiscountMode>("AUTO")
   const [manualDiscountInput, setManualDiscountInput] = useState("")
   const [user, setUser] = useState<CurrentUser | null>(() => getCachedUser())
+  const cacheActor = useMemo(() => user ? { accountId: user.accountId, id: user.id, currencyRevision: currency.revision } : null, [user, currency.revision])
   // Usar el permiso del usuario para vender sin stock
   const allowNegativeStock = useMemo(() => user?.canSellWithoutStock || user?.isOwner || false, [user])
   const canApplyDiscounts = useMemo(() => user?.canApplyDiscounts || user?.isOwner || false, [user])
@@ -275,7 +272,7 @@ export function PosClient({
     const version = ++stockLoadVersion.current
     if (!user?.accountId) return null
     try {
-      const state = await readPosStockState(user.accountId)
+      const state = await readPosStockState(user.accountId, user.id, currency.revision)
       if (version === stockLoadVersion.current) setStockState(state)
       return state
     } catch {
@@ -582,7 +579,7 @@ export function PosClient({
       }
 
       const loadCustomersFromCache = async () => {
-        const cached = await getCustomersCache()
+        const cached = await getCustomersCache(cacheActor)
         // Ordenar clientes: primero el genérico, luego el resto alfabéticamente
         const sorted = cached.sort((a, b) => {
           if (a.isGeneric && !b.isGeneric) return -1
@@ -598,7 +595,7 @@ export function PosClient({
           })
         }
         try {
-          const products = await getProductsCache()
+          const products = await getProductsCache(cacheActor)
           if (products.length === 0) {
             toast({
               title: "Productos no disponibles offline",
@@ -747,7 +744,7 @@ export function PosClient({
               unitPriceCents: normalizeUnitPriceCents(item.unitPriceCents),
               wasPriceOverridden: Boolean(item.wasPriceOverridden),
               unit: item.unit || "UNIDAD",
-              itbisRateBp: typeof item.itbisRateBp === "number" ? item.itbisRateBp : Number(item.itbisRateBp) || 1800,
+              itbisRateBp: typeof item.itbisRateBp === "number" ? item.itbisRateBp : (item.itbisRateBp == null ? 1800 : Number(item.itbisRateBp)),
               productKind: item.productKind === "RECIPE" ? "RECIPE" : item.productKind === "MEASURED" ? "MEASURED" : "BASIC",
               recipeItems: Array.isArray(item.recipeItems)
                 ? item.recipeItems
@@ -844,7 +841,7 @@ export function PosClient({
           }
 
           // Cargar desde cache offline
-          const cached = await getProductsCache()
+          const cached = await getProductsCache(cacheActor)
           // Normalizar productos: asegurar que tengan priceCents e itbisRateBp
           const normalized = cached.map((p: any) => {
             const price = p.priceCents ?? p.unitPriceCents ?? 0
@@ -1021,7 +1018,7 @@ export function PosClient({
             }
 
             // Buscar en cache offline
-            const r = await searchProductsCache(q)
+            const r = await searchProductsCache(q, cacheActor)
             // Normalizar productos: asegurar que tengan priceCents e itbisRateBp
             const normalized = r.map((p: any) => {
               const price = p.priceCents ?? p.unitPriceCents ?? 0
@@ -1060,7 +1057,7 @@ export function PosClient({
               }
 
               // Cargar desde cache offline
-              const cached = await getProductsCache()
+              const cached = await getProductsCache(cacheActor)
               // Normalizar productos: asegurar que tengan priceCents e itbisRateBp
               const normalized = cached.map((p: any) => {
                 const price = p.priceCents ?? p.unitPriceCents ?? 0
@@ -1104,7 +1101,7 @@ export function PosClient({
       effectiveDiscountPercentBp
     )
   }, [cart, salePricesIncludeItbis, effectiveDiscountPercentBp])
-  const shippingCents = useMemo(() => toCents(shippingInput), [shippingInput])
+  const shippingCents = useMemo(() => toMinor(shippingInput), [shippingInput, toMinor])
   const legalTipBaseCents = useMemo(() => Math.max(0, subtotalCents), [subtotalCents])
   const legalTipCents = useMemo(
     () => (legalTipEnabled && applyLegalTip ? calcPercentAmountCents(legalTipBaseCents, 1000) : 0),
@@ -1114,9 +1111,9 @@ export function PosClient({
     () => itemsTotalCents + shippingCents + legalTipCents,
     [itemsTotalCents, shippingCents, legalTipCents]
   )
-  const amountPaidCents = useMemo(() => toCents(amountPaidInput), [amountPaidInput])
+  const amountPaidCents = useMemo(() => toMinor(amountPaidInput), [amountPaidInput, toMinor])
   const changeCents = useMemo(() => amountPaidCents - totalCents, [amountPaidCents, totalCents])
-  const exactAmountInput = useMemo(() => (totalCents / 100).toFixed(2), [totalCents])
+  const exactAmountInput = useMemo(() => formatInput(totalCents), [totalCents, formatInput])
   const saleGuideState = useMemo(() => {
     if ((!onboardingSaleGuide && !onboardingDemoGuide) || isOnboardingGuideClosed || hasSkippedProgress) return null
 
@@ -1347,10 +1344,10 @@ export function PosClient({
         try {
           product = await findProductByBarcode(trimmedCode)
         } catch {
-          product = await findProductByBarcodeCache(trimmedCode)
+          product = await findProductByBarcodeCache(trimmedCode, cacheActor)
         }
       } else {
-        product = await findProductByBarcodeCache(trimmedCode)
+        product = await findProductByBarcodeCache(trimmedCode, cacheActor)
       }
 
       if (product) {
@@ -1504,7 +1501,7 @@ export function PosClient({
       const invalidProduct = cart.find((item) => item.productId === invalidPriceItem.productId)
       toast({
         title: "Precio inválido",
-        description: `El producto "${invalidProduct?.name ?? "sin nombre"}" debe tener un precio mayor a RD$0.00.`,
+        description: `El producto "${invalidProduct?.name ?? "sin nombre"}" debe tener un precio mayor a ${formatMoney(0)}.`,
         variant: "destructive",
       })
       return
@@ -2117,7 +2114,7 @@ export function PosClient({
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
-                            <div className="text-sm font-semibold">{formatRD(p.priceCents)}</div>
+                            <div className="text-sm font-semibold">{formatMoney(p.priceCents)}</div>
                             <Plus className="h-4 w-4 text-muted-foreground" />
                           </div>
                         </button>
@@ -2177,7 +2174,7 @@ export function PosClient({
                           <div className="p-3 space-y-1">
                             <div className="font-medium text-sm truncate">{p.name}</div>
                             <div className="text-xs text-muted-foreground truncate">{p.reference ?? "—"}</div>
-                            <div className="text-sm font-semibold text-purple-primary">{formatRD(p.priceCents)}</div>
+                            <div className="text-sm font-semibold text-purple-primary">{formatMoney(p.priceCents)}</div>
                             <div className="text-xs text-muted-foreground">
                               {productStockLabel(p) ?? (p.productKind === "RECIPE"
                                 ? "Por receta"
@@ -2246,7 +2243,7 @@ export function PosClient({
                             <div className="p-3 space-y-1">
                               <div className="font-medium text-sm truncate">{p.name}</div>
                               <div className="text-xs text-muted-foreground truncate">{p.reference ?? "—"}</div>
-                              <div className="text-sm font-semibold text-purple-primary">{formatRD(p.priceCents)}</div>
+                              <div className="text-sm font-semibold text-purple-primary">{formatMoney(p.priceCents)}</div>
                               <div className="text-xs text-muted-foreground">
                                 {productStockLabel(p) ?? (p.productKind === "RECIPE"
                                   ? "Disponibilidad por insumos"
@@ -2405,13 +2402,13 @@ export function PosClient({
                                 />
                               </div>
                             ) : (
-                              <div className="text-sm text-muted-foreground">{formatRD(c.unitPriceCents)}</div>
+                              <div className="text-sm text-muted-foreground">{formatMoney(c.unitPriceCents)}</div>
                             )}
                           </div>
                           {cartStockIssue && <div className="mt-2 text-xs font-medium text-destructive">{cartStockIssue.message}</div>}
                         </div>
                         <div className="flex flex-col items-end gap-2">
-                          <div className="text-sm font-semibold">{formatRD(c.unitPriceCents * c.qty)}</div>
+                          <div className="text-sm font-semibold">{formatMoney(c.unitPriceCents * c.qty)}</div>
                           {c.recipeItems.length > 0 && (
                             <Button
                               type="button"
@@ -2608,7 +2605,7 @@ export function PosClient({
                                   />
                                 </div>
                               ) : (
-                                <div className="ml-auto text-sm font-semibold">{formatRD(c.unitPriceCents)}</div>
+                                <div className="ml-auto text-sm font-semibold">{formatMoney(c.unitPriceCents)}</div>
                               )}
                               {c.recipeItems.length > 0 && (
                                 <Button
@@ -2635,7 +2632,7 @@ export function PosClient({
                               </Button>
                             </div>
                             <div className="mt-1 text-xs text-muted-foreground">
-                              Precio por {formatQty(c.qty, c.unit)}: {formatRD(c.unitPriceCents * c.qty)}
+                              Precio por {formatQty(c.qty, c.unit)}: {formatMoney(c.unitPriceCents * c.qty)}
                             </div>
                           </div>
                         </div>
@@ -2654,7 +2651,7 @@ export function PosClient({
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="text-4xl font-semibold tracking-tight" suppressHydrationWarning>
-              {formatRD(totalCents)}
+              {formatMoney(totalCents)}
             </div>
             <div className="grid gap-2">
               <div className="grid gap-2">
@@ -2693,23 +2690,23 @@ export function PosClient({
               {discountTotalCents > 0 && (
                 <div className="flex justify-between text-emerald-700">
                   <span>Descuento ({(effectiveDiscountPercentBp / 100).toFixed(2)}%)</span>
-                  <span>-{formatRD(discountTotalCents)}</span>
+                  <span>-{formatMoney(discountTotalCents)}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span>{formatRD(showItbisOnReceipts ? subtotalCents : itemsTotalCents)}</span>
+                <span>{formatMoney(showItbisOnReceipts ? subtotalCents : itemsTotalCents)}</span>
               </div>
               {!showItbisOnReceipts ? null : (
                 <div className="flex justify-between text-muted-foreground">
                   <span>ITBIS</span>
-                  <span>{formatRD(itbisCents)}</span>
+                  <span>{formatMoney(itbisCents)}</span>
                 </div>
               )}
               {shippingCents > 0 && (
                 <div className="flex justify-between">
                   <span>Envío</span>
-                  <span>{formatRD(shippingCents)}</span>
+                  <span>{formatMoney(shippingCents)}</span>
                 </div>
               )}
               {legalTipCents > 0 && (
@@ -2726,13 +2723,13 @@ export function PosClient({
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </span>
-                  <span>{formatRD(legalTipCents)}</span>
+                  <span>{formatMoney(legalTipCents)}</span>
                 </div>
               )}
               <Separator className="my-2" />
               <div className="flex justify-between font-bold text-base">
                 <span>Total</span>
-                <span>{formatRD(totalCents)}</span>
+                <span>{formatMoney(totalCents)}</span>
               </div>
             </div>
             <Button
@@ -2792,7 +2789,7 @@ export function PosClient({
             <div className="grid gap-2">
               <Label>Valor de la venta</Label>
               <Input
-                value={formatRD(totalCents)}
+                value={formatMoney(totalCents)}
                 readOnly
                 disabled
                 className="bg-muted"
@@ -2830,11 +2827,11 @@ export function PosClient({
                   className="text-left text-2xl font-semibold text-destructive underline-offset-2 hover:underline"
                   title="Haz clic para usar el monto exacto de la factura"
                 >
-                  {`Falta: ${formatRD(Math.abs(changeCents))}`}
+                  {`Falta: ${formatMoney(Math.abs(changeCents))}`}
                 </button>
               ) : (
                 <div className="text-2xl font-semibold text-foreground">
-                  {formatRD(changeCents)}
+                  {formatMoney(changeCents)}
                 </div>
               )}
             </div>
@@ -2866,7 +2863,7 @@ export function PosClient({
             <div className="grid gap-2">
               <Label>Total de la venta</Label>
               <Input
-                value={formatRD(totalCents)}
+                value={formatMoney(totalCents)}
                 readOnly
                 disabled
                 className="bg-muted text-lg font-semibold"
@@ -2910,7 +2907,7 @@ export function PosClient({
               ) : (
                 <div className="space-y-3">
                   {paymentSplits.map((split, index) => {
-                    const amountInput = editingPaymentAmounts[index] ?? (split.amountCents > 0 ? (split.amountCents / 100).toFixed(2) : "")
+                    const amountInput = editingPaymentAmounts[index] ?? (split.amountCents > 0 ? formatInput(split.amountCents) : "")
 
                     return (
                       <div key={index} className="flex items-start gap-3 p-3 border rounded-md">
@@ -2963,7 +2960,7 @@ export function PosClient({
                           </select>
                         </div>
                         <div className="flex-1 grid gap-2">
-                          <Label>Monto (RD$)</Label>
+                          <Label>Monto ({currency.code})</Label>
                           <Input
                             value={amountInput}
                             onChange={(e) => {
@@ -2978,7 +2975,7 @@ export function PosClient({
                             onBlur={(e) => {
                               // Parsear y validar el valor al perder el foco
                               const rawValue = e.target.value.trim()
-                              const amountCents = toCents(rawValue)
+                              const amountCents = toMinor(rawValue)
 
                               const newSplits = [...paymentSplits]
                               newSplits[index].amountCents = amountCents
@@ -3023,17 +3020,17 @@ export function PosClient({
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Total pagado:</span>
                 <span className="font-semibold">
-                  {formatRD(paymentSplits.reduce((sum, s) => sum + s.amountCents, 0))}
+                  {formatMoney(paymentSplits.reduce((sum, s) => sum + s.amountCents, 0))}
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Total de la venta:</span>
-                <span className="font-semibold">{formatRD(totalCents)}</span>
+                <span className="font-semibold">{formatMoney(totalCents)}</span>
               </div>
               <div className="flex items-center justify-between text-base font-semibold">
                 <span>Diferencia:</span>
                 <span className={totalCents - paymentSplits.reduce((sum, s) => sum + s.amountCents, 0) === 0 ? "text-green-600" : "text-destructive"}>
-                  {formatRD(totalCents - paymentSplits.reduce((sum, s) => sum + s.amountCents, 0))}
+                  {formatMoney(totalCents - paymentSplits.reduce((sum, s) => sum + s.amountCents, 0))}
                 </span>
               </div>
               {paymentSplits.length > 0 && paymentSplits.reduce((sum, s) => sum + s.amountCents, 0) !== totalCents && (

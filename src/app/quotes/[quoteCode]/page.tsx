@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth"
 import { formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { formatQty } from "@/lib/units"
 import { formatCustomerName } from "@/lib/customer-display"
 import { DownloadInvoicePdfButton } from "@/components/app/download-invoice-pdf-button"
@@ -33,6 +33,7 @@ export default async function QuotePrintPage({
 
   // Obtener usuario actual para filtrar por accountId
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) return notFound()
 
   const [company, quote] = await Promise.all([
@@ -168,8 +169,8 @@ export default async function QuotePrintPage({
               <td className="py-2 pr-2">{it.product.sku ?? "—"}</td>
               <td className="py-2 pr-2">{it.product.reference ?? "—"}</td>
               <td className="py-2 text-right">{formatQty(Number(it.qty), it.product.unit)}</td>
-              <td className="py-2 text-right">{formatRD(it.unitPriceCents)}</td>
-              <td className="py-2 text-right">{formatRD(it.lineTotalCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.unitPriceCents)}</td>
+              <td className="py-2 text-right">{formatMoney(it.lineTotalCents)}</td>
             </tr>
           ))}
         </tbody>
@@ -195,27 +196,27 @@ export default async function QuotePrintPage({
         <div className="ml-auto w-full max-w-sm rounded-md border p-4 text-sm">
           <div className="flex items-center justify-between">
             <span>Subtotal</span>
-            <span>{formatRD(quote.subtotalCents)}</span>
+            <span>{formatMoney(quote.subtotalCents)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between">
             <span>{itbisLabel}</span>
-            <span>{formatRD(quote.itbisCents)}</span>
+            <span>{formatMoney(quote.itbisCents)}</span>
           </div>
           {quote.discountTotalCents > 0 && (
             <div className="mt-1 flex items-center justify-between text-emerald-700">
               <span>Descuento ({(quote.discountPercentBp / 100).toFixed(2)}%)</span>
-              <span>-{formatRD(quote.discountTotalCents)}</span>
+              <span>-{formatMoney(quote.discountTotalCents)}</span>
             </div>
           )}
           {quote.shippingCents > 0 && (
             <div className="mt-1 flex items-center justify-between">
               <span>Flete</span>
-              <span>{formatRD(quote.shippingCents)}</span>
+              <span>{formatMoney(quote.shippingCents)}</span>
             </div>
           )}
           <div className="mt-3 flex items-center justify-between border-t pt-3 text-base font-bold">
             <span>Total</span>
-            <span>{formatRD(quote.totalCents)}</span>
+            <span>{formatMoney(quote.totalCents)}</span>
           </div>
         </div>
       </div>

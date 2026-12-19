@@ -19,7 +19,7 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/hooks/use-toast"
-import { formatRD, toCents } from "@/lib/money"
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
 import { summarizePurchaseReview } from "@/lib/purchase-review"
 import { resolvePurchaseSalePricing } from "@/lib/purchase-pricing"
 
@@ -35,6 +35,7 @@ type ReviewProduct = ExtractedProduct & {
 }
 
 export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { canRegisterSupplierPayments?: boolean }) {
+  const { format: formatMoney, parse: toMinor, input: moneyInput } = useOperatingMoney()
   const router = useRouter()
   const [credit, setCredit] = useState<PurchaseCreditValue>({ type: "CONTADO", dueDate: "", initialPaymentCents: 0 })
   const operation = useRef({ signature: "", id: "" })
@@ -688,7 +689,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                             <Input
                               type="text"
                               inputMode="decimal"
-                              value={unitPriceInputs[index] ?? (product.unitPrice / 100).toFixed(2)}
+                              value={unitPriceInputs[index] ?? moneyInput(product.unitPrice)}
                               onChange={(e) => {
                                 let newValue = e.target.value
                                 
@@ -723,7 +724,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                                 }
                                 
                                 // Convertir a centavos
-                                const priceCents = Math.round((parseFloat(newValue) || 0) * 100)
+                                const priceCents = toMinor(newValue)
                                 setReviewProducts((prev) =>
                                   prev.map((p, i) => {
                                     if (i !== index) return p
@@ -733,7 +734,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                               }}
                               onBlur={(e) => {
                                 // Al perder el foco, formatear y limpiar el estado local
-                                const priceCents = Math.round((parseFloat(e.target.value) || 0) * 100)
+                                const priceCents = toMinor(e.target.value)
                                 setReviewProducts((prev) =>
                                   prev.map((p, i) => {
                                     if (i !== index) return p
@@ -749,7 +750,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                               }}
                               onFocus={() => {
                                 // Al enfocar, inicializar el estado local con el valor actual
-                                const currentValue = (product.unitPrice / 100).toFixed(2)
+                                const currentValue = moneyInput(product.unitPrice)
                                 setUnitPriceInputs((prev) => ({ ...prev, [index]: currentValue }))
                               }}
                               className="w-24 text-right"
@@ -869,7 +870,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                             />
                           </TableCell>
                           <TableCell className="text-right font-medium">
-                            <div>{formatRD(product.netCostCents * product.quantity)}</div>
+                            <div>{formatMoney(product.netCostCents * product.quantity)}</div>
                             <div className="text-[10px] font-semibold text-muted-foreground">
                               Desc: {((productDiscounts[index] ?? 0) / 100).toFixed(2)}% · Compra con ITBIS incluido: {selectedSupplier ? (selectedSupplier.chargesItbis ? "No" : "Si") : "Si"} · Venta ITBIS: {product.matchedProductItbisRateBp > 0 ? "Si" : "No"}
                             </div>
@@ -884,17 +885,17 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                             <Input
                               type="text"
                               inputMode="decimal"
-                              value={salePriceInputs[index] ?? (product.salePriceCents / 100).toFixed(2)}
+                              value={salePriceInputs[index] ?? moneyInput(product.salePriceCents)}
                               onChange={(e) => {
                                 const value = e.target.value
                                 setSalePriceInputs((prev) => ({ ...prev, [index]: value }))
-                                const salePriceCents = toCents(value)
+                                const salePriceCents = toMinor(value)
                                 setReviewProducts((prev) =>
                                   prev.map((p, i) => (i === index ? recalculateProduct(p, productDiscounts[index] ?? 0, { salePriceCents }) : p))
                                 )
                               }}
                               onBlur={(e) => {
-                                const salePriceCents = toCents(e.target.value)
+                                const salePriceCents = toMinor(e.target.value)
                                 setSalePriceInputs((prev) => {
                                   const newState = { ...prev }
                                   delete newState[index]
@@ -905,7 +906,7 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                                 )
                               }}
                               onFocus={() => {
-                                setSalePriceInputs((prev) => ({ ...prev, [index]: (product.salePriceCents / 100).toFixed(2) }))
+                                setSalePriceInputs((prev) => ({ ...prev, [index]: moneyInput(product.salePriceCents) }))
                               }}
                               className="w-24 text-right"
                               placeholder="0.00"
@@ -939,22 +940,22 @@ export function ScanInvoiceClient({ canRegisterSupplierPayments = false }: { can
                   <div className="w-full max-w-sm rounded-md border p-4 text-sm">
                     <div className="flex items-center justify-between mb-2">
                       <span>Subtotal</span>
-                      <span>{formatRD(totals.subtotalCents)}</span>
+                      <span>{formatMoney(totals.subtotalCents)}</span>
                     </div>
                     {totals.discountCents > 0 && (
                       <div className="flex items-center justify-between mb-2 text-green-600">
                         <span>Descuento</span>
-                        <span>-{formatRD(totals.discountCents)}</span>
+                        <span>-{formatMoney(totals.discountCents)}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between mb-2">
                       <span>ITBIS compra</span>
-                      <span>{formatRD(totals.itbisCents)}</span>
+                      <span>{formatMoney(totals.itbisCents)}</span>
                     </div>
                     <Separator className="my-2" />
                     <div className="flex items-center justify-between text-base font-bold">
                       <span>Total</span>
-                      <span>{formatRD(totals.totalCents)}</span>
+                      <span>{formatMoney(totals.totalCents)}</span>
                     </div>
                   </div>
                 </div>

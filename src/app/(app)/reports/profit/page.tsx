@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { formatDateDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { getCurrentUser } from "@/lib/auth"
 import { hasPermission } from "@/lib/permissions"
 import { redirect } from "next/navigation"
@@ -19,6 +19,7 @@ export default async function ProfitReportPage({
   searchParams: Promise<{ from?: string; to?: string }>
 }) {
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) {
     redirect("/login")
   }
@@ -65,44 +66,44 @@ export default async function ProfitReportPage({
                   <div className="text-sm">Ventas del período sin propina legal</div>
                   <div className="text-xs text-muted-foreground">{data.salesCount} facturas</div>
                 </div>
-                <div className="text-base font-medium text-green-600">{formatRD(data.grossSalesNetOfLegalTipCents)}</div>
+                <div className="text-base font-medium text-green-600">{formatMoney(data.grossSalesNetOfLegalTipCents)}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm">Propina legal cobrada (informativa)</div>
                   <div className="text-xs text-muted-foreground">No se incluye en utilidad</div>
                 </div>
-                <div className="text-base font-medium">{formatRD(data.grossSalesLegalTipCents)}</div>
+                <div className="text-base font-medium">{formatMoney(data.grossSalesLegalTipCents)}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm">Cobros de crédito (informativo)</div>
                   <div className="text-xs text-muted-foreground">{data.paymentsCount} pagos</div>
                 </div>
-                <div className="text-base font-medium">{formatRD(data.paymentsTotalCents)}</div>
+                <div className="text-base font-medium">{formatMoney(data.paymentsTotalCents)}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm">Devoluciones del período sin propina legal</div>
                   <div className="text-xs text-muted-foreground">{data.returnsCount} devoluciones</div>
                 </div>
-                <div className="text-base font-medium text-red-600">-{formatRD(data.returnsNetOfLegalTipCents)}</div>
+                <div className="text-base font-medium text-red-600">-{formatMoney(data.returnsNetOfLegalTipCents)}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm">Propina legal devuelta (informativa)</div>
                   <div className="text-xs text-muted-foreground">No se incluye en utilidad</div>
                 </div>
-                <div className="text-base font-medium text-red-600">-{formatRD(data.returnsLegalTipCents)}</div>
+                <div className="text-base font-medium text-red-600">-{formatMoney(data.returnsLegalTipCents)}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div className="text-sm">Propina legal neta del período (informativa)</div>
-                <div className="text-base font-medium">{formatRD(data.legalTipNetCents)}</div>
+                <div className="text-base font-medium">{formatMoney(data.legalTipNetCents)}</div>
               </div>
             </div>
             <div className="flex items-center justify-between border-t pt-2">
               <div className="font-semibold">Total Ingresos</div>
-              <div className="text-lg font-bold text-green-600">{formatRD(data.totalRevenueCents)}</div>
+              <div className="text-lg font-bold text-green-600">{formatMoney(data.totalRevenueCents)}</div>
             </div>
           </div>
 
@@ -116,14 +117,14 @@ export default async function ProfitReportPage({
                 <div className="text-sm">Costo de lo vendido</div>
                 <div className="text-xs text-muted-foreground">Costo de productos vendidos</div>
               </div>
-              <div className="text-base font-medium text-red-600">-{formatRD(data.grossCostOfSalesCents)}</div>
+              <div className="text-base font-medium text-red-600">-{formatMoney(data.grossCostOfSalesCents)}</div>
             </div>
             <div className="flex items-center justify-between pl-4">
               <div>
                 <div className="text-sm">Reverso costo por devoluciones</div>
                 <div className="text-xs text-muted-foreground">Ajuste de costo de ventas por devoluciones del período</div>
               </div>
-              <div className="text-base font-medium text-green-600">{formatRD(data.returnsCostCents)}</div>
+              <div className="text-base font-medium text-green-600">{formatMoney(data.returnsCostCents)}</div>
             </div>
           </div>
 
@@ -136,7 +137,7 @@ export default async function ProfitReportPage({
               <div className="text-xs text-muted-foreground">Ventas - Costo de ventas</div>
             </div>
             <div className={`text-xl font-bold ${data.grossProfitCents >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {formatRD(data.grossProfitCents)}
+              {formatMoney(data.grossProfitCents)}
             </div>
           </div>
 
@@ -150,7 +151,7 @@ export default async function ProfitReportPage({
                 <div className="text-sm">Total gastos operativos</div>
                 <div className="text-xs text-muted-foreground">{data.operatingExpensesCount} gastos</div>
               </div>
-              <div className="text-base font-medium text-red-600">-{formatRD(data.operatingExpensesCents)}</div>
+              <div className="text-base font-medium text-red-600">-{formatMoney(data.operatingExpensesCents)}</div>
             </div>
           </div>
 
@@ -163,7 +164,7 @@ export default async function ProfitReportPage({
               <div className="text-xs text-muted-foreground">Utilidad bruta - Gastos operativos</div>
             </div>
             <div className={`text-xl font-bold ${data.operatingProfitCents >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {formatRD(data.operatingProfitCents)}
+              {formatMoney(data.operatingProfitCents)}
             </div>
           </div>
 
@@ -174,7 +175,7 @@ export default async function ProfitReportPage({
             <div className="text-base font-semibold">Otros Ingresos y Gastos</div>
             <div className="flex items-center justify-between pl-4">
               <div className="text-sm text-muted-foreground">Intereses, diferencias en cambio, etc.</div>
-              <div className="text-base font-medium">{formatRD(data.otherIncomeExpensesCents)}</div>
+              <div className="text-base font-medium">{formatMoney(data.otherIncomeExpensesCents)}</div>
             </div>
           </div>
 
@@ -187,11 +188,11 @@ export default async function ProfitReportPage({
               <div>
                 <div className="text-sm text-muted-foreground">ITBIS neto (ventas - compras)</div>
                 <div className="text-xs text-muted-foreground">
-                  ITBIS en ventas: {formatRD(data.grossSalesItbisCents)} · Devoluciones del período: -
-                  {formatRD(data.returnsItbisCents)} · ITBIS en compras (fecha de compra): {formatRD(data.purchasesItbisCents)}
+                  ITBIS en ventas: {formatMoney(data.grossSalesItbisCents)} · Devoluciones del período: -
+                  {formatMoney(data.returnsItbisCents)} · ITBIS en compras (fecha de compra): {formatMoney(data.purchasesItbisCents)}
                 </div>
               </div>
-              <div className="text-base font-medium">{formatRD(data.taxesCents)}</div>
+              <div className="text-base font-medium">{formatMoney(data.taxesCents)}</div>
             </div>
           </div>
 
@@ -204,13 +205,13 @@ export default async function ProfitReportPage({
               <div className="text-xs text-muted-foreground">Utilidad operativa - Otros ingresos/gastos - Impuestos</div>
             </div>
             <div className={`text-3xl font-bold ${data.netProfitCents >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {formatRD(data.netProfitCents)}
+              {formatMoney(data.netProfitCents)}
             </div>
           </div>
 
           <Separator />
 
-          {data.accountsPayableTotalCents !== null && <div className="rounded-lg border p-4"><div className="flex items-center justify-between"><div><div className="text-sm font-medium">Cuentas por pagar actuales</div><div className="text-xs text-muted-foreground">{data.accountsPayableCount} cuentas pendientes · Información fuera del cálculo de utilidad</div></div><div className="text-lg font-semibold">{formatRD(data.accountsPayableTotalCents)}</div></div></div>}
+          {data.accountsPayableTotalCents !== null && <div className="rounded-lg border p-4"><div className="flex items-center justify-between"><div><div className="text-sm font-medium">Cuentas por pagar actuales</div><div className="text-xs text-muted-foreground">{data.accountsPayableCount} cuentas pendientes · Información fuera del cálculo de utilidad</div></div><div className="text-lg font-semibold">{formatMoney(data.accountsPayableTotalCents)}</div></div></div>}
           {/* CUENTAS POR COBRAR */}
           <div className="grid gap-4">
             <div className="rounded-lg border p-4">
@@ -219,7 +220,7 @@ export default async function ProfitReportPage({
                   <div className="text-sm font-medium">Cuentas por Cobrar</div>
                   <div className="text-xs text-muted-foreground">{data.accountsReceivableCount} cuentas pendientes</div>
                 </div>
-                <div className="text-lg font-semibold">{formatRD(data.accountsReceivableTotalCents)}</div>
+                <div className="text-lg font-semibold">{formatMoney(data.accountsReceivableTotalCents)}</div>
               </div>
             </div>
           </div>

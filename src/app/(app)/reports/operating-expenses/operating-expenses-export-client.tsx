@@ -1,5 +1,7 @@
 "use client"
 
+import { useOperatingMoney } from "@/components/app/operating-currency-provider"
+
 import { FileSpreadsheet } from "lucide-react"
 import * as XLSX from "xlsx"
 
@@ -25,13 +27,14 @@ export function OperatingExpensesExportClient({
   expenses: ExpenseRow[]
   totalCents: number
 }) {
+  const { major: toMajor, currency } = useOperatingMoney()
   function exportToExcel() {
     const excelData = expenses.map((item) => ({
       Fecha: new Date(item.expenseDate).toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" }),
       Descripcion: item.description,
       Categoria: item.category || "-",
       "Registrado por": item.user.name || item.user.username || "-",
-      Monto: item.amountCents / 100,
+      ["Monto (" + currency.code + ")"]: toMajor(item.amountCents),
     }))
 
     excelData.push({
@@ -39,7 +42,7 @@ export function OperatingExpensesExportClient({
       Descripcion: "TOTAL",
       Categoria: "-",
       "Registrado por": "-",
-      Monto: totalCents / 100,
+      ["Monto (" + currency.code + ")"]: toMajor(totalCents),
     })
 
     const wb = XLSX.utils.book_new()

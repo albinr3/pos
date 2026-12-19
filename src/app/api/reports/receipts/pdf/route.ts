@@ -1,7 +1,8 @@
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
+import { getCurrentUser } from "@/lib/auth"
 import { NextRequest, NextResponse } from "next/server"
 import { getReceiptsReportForPDF, type ReceiptFilters } from "@/app/(app)/reports/receipts/actions"
 import { formatDateDO, formatDateTimeDO } from "@/lib/date-time"
-import { formatRD } from "@/lib/money"
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,6 +20,7 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await getReceiptsReportForPDF(filters)
+    const formatMoney = await getOperatingMoneyFormatter((await getCurrentUser())?.accountId)
 
     const fmtDate = (d: Date) => {
       return formatDateDO(d, {
@@ -276,7 +278,7 @@ export async function GET(request: NextRequest) {
     </div>
     <div class="stat-card">
       <div class="stat-label">Monto Total</div>
-      <div class="stat-value success">${formatRD(data.stats.totalAmount)}</div>
+      <div class="stat-value success">${formatMoney(data.stats.totalAmount)}</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Cancelados</div>
@@ -284,7 +286,7 @@ export async function GET(request: NextRequest) {
     </div>
     <div class="stat-card">
       <div class="stat-label">Monto Cancelado</div>
-      <div class="stat-value danger">${formatRD(data.stats.cancelledAmount)}</div>
+      <div class="stat-value danger">${formatMoney(data.stats.cancelledAmount)}</div>
     </div>
   </div>
   
@@ -295,7 +297,7 @@ export async function GET(request: NextRequest) {
       ${Object.entries(data.stats.byMethod).map(([method, methodData]) => `
         <div class="method-item">
           <div class="method-name">${method}</div>
-          <div class="method-amount">${formatRD(methodData.total)}</div>
+          <div class="method-amount">${formatMoney(methodData.total)}</div>
           <div class="method-count">${methodData.count} recibos</div>
         </div>
       `).join("")}
@@ -323,7 +325,7 @@ export async function GET(request: NextRequest) {
           <td>${fmtDate(p.paidAt)}</td>
           <td>#${p.ar.customer.visualId} ${p.ar.customer.name}</td>
           <td class="receipt-code">${p.ar.sale.invoiceCode}</td>
-          <td class="amount">${formatRD(p.amountCents)}</td>
+          <td class="amount">${formatMoney(p.amountCents)}</td>
           <td>${p.method}</td>
           <td>${p.user.name}</td>
           <td class="${p.cancelledAt ? 'status-cancelled' : 'status-active'}">

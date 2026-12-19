@@ -1,5 +1,6 @@
 "use client"
 
+import { MAX_OPERATING_MINOR_AMOUNT } from "@/lib/operating-currency"
 import { getPendingCounts } from "@/lib/indexed-db"
 import { assertCashShiftAccess, cashPending, refreshCashContext, type CashActorIdentity, type CashContext } from "@/lib/cash-offline"
 
@@ -17,7 +18,7 @@ export async function openCashShiftFromClient(actor: CashActorIdentity, countedC
   if (!before.enabled) throw new Error("El control por turnos está desactivado. Actualiza la página")
   if (before.activeShift) { assertCashShiftAccess(before, actor); window.dispatchEvent(new Event("cash-shift-changed")); return before }
   if (!before.canOperate) throw new Error("No tienes permiso para abrir turnos de caja")
-  if (!Number.isSafeInteger(countedCents) || countedCents < 0 || countedCents > 2147483647) throw new Error("Introduce un monto válido para el efectivo contado")
+  if (!Number.isSafeInteger(countedCents) || countedCents < 0 || countedCents > MAX_OPERATING_MINOR_AMOUNT) throw new Error("Introduce un monto válido para el efectivo contado")
   if (before.expectedOpeningCents !== countedCents && !note.trim()) throw new Error("Explica la diferencia entre el efectivo contado y el esperado")
   await assertNoCashOpeningPending()
   try {

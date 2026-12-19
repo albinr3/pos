@@ -1,5 +1,8 @@
 "use server"
 
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { operatingAmountToMajor, parseOperatingAmount } from "@/lib/operating-currency"
+
 import { prisma } from "@/lib/db"
 import { getCurrentUser } from "@/lib/auth"
 import { formatPaymentWithBank } from "@/lib/payment-methods"
@@ -63,12 +66,13 @@ export async function getReceiptsReport(filters: ReceiptFilters = {}) {
 
   // Filtrar por monto
   if (filters.minAmount !== undefined || filters.maxAmount !== undefined) {
+    const currency = await getAccountOperatingCurrency(user.accountId)
     where.amountCents = {}
     if (filters.minAmount !== undefined) {
-      where.amountCents.gte = Math.round(filters.minAmount * 100)
+      where.amountCents.gte = parseOperatingAmount(filters.minAmount, currency)
     }
     if (filters.maxAmount !== undefined) {
-      where.amountCents.lte = Math.round(filters.maxAmount * 100)
+      where.amountCents.lte = parseOperatingAmount(filters.maxAmount, currency)
     }
   }
 
@@ -169,6 +173,7 @@ export async function exportReceiptsToCSV(filters: ReceiptFilters = {}) {
   if (!user) throw new Error("No autenticado")
 
   const { payments } = await getReceiptsReport(filters)
+  const currency = await getAccountOperatingCurrency(user.accountId)
 
   // Generar CSV
   const headers = [
@@ -177,7 +182,7 @@ export async function exportReceiptsToCSV(filters: ReceiptFilters = {}) {
     "Cliente",
     "Teléfono",
     "Factura",
-    "Monto",
+    "Monto (" + currency.code + ")",
     "Método",
     "Banco",
     "Cajero",
@@ -191,7 +196,7 @@ export async function exportReceiptsToCSV(filters: ReceiptFilters = {}) {
     p.ar.customer.name,
     p.ar.customer.phone || "",
     p.ar.sale.invoiceCode,
-    (p.amountCents / 100).toFixed(2),
+    operatingAmountToMajor(p.amountCents, currency).toFixed(currency.minorUnits),
     formatPaymentWithBank(p.method, p.transferBankName),
     p.transferBankName || "",
     p.user.name,

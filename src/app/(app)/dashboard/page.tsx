@@ -4,7 +4,7 @@ import { DollarSign, CreditCard, TrendingUp, Receipt, Wallet, AlertTriangle, Clo
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { formatRD } from "@/lib/money"
+import { getOperatingMoneyFormatter } from "@/lib/account-operating-currency"
 import { cn } from "@/lib/utils"
 import { getCurrentUser } from "@/lib/auth"
 import { getDashboardFallbackPath, hasPermission } from "@/lib/permissions"
@@ -25,6 +25,7 @@ export default async function DashboardPage({
   searchParams: Promise<{ onboarding?: string | string[] }>
 }) {
   const user = await getCurrentUser()
+  const formatMoney = await getOperatingMoneyFormatter(user?.accountId)
   if (!user) redirect("/select-user")
 
   // Resolver el acceso antes de consultar estadísticas u onboarding: ocultar el
@@ -75,7 +76,7 @@ export default async function DashboardPage({
             <DollarSign className="h-5 w-5 text-purple-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-purple-primary">{formatRD(stats.salesTodayCents)}</div>
+            <div className="text-2xl font-semibold text-purple-primary">{formatMoney(stats.salesTodayCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.salesTodayCount} facturas</div>
           </CardContent>
         </Card>
@@ -85,7 +86,7 @@ export default async function DashboardPage({
             <Receipt className="h-5 w-5 text-green-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-green-600">{formatRD(stats.salesCashCents)}</div>
+            <div className="text-2xl font-semibold text-green-600">{formatMoney(stats.salesCashCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.salesCashCount} facturas</div>
           </CardContent>
         </Card>
@@ -95,7 +96,7 @@ export default async function DashboardPage({
             <CreditCard className="h-5 w-5" style={{ color: 'rgb(253, 186, 116)' }} />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold" style={{ color: 'rgb(253, 186, 116)' }}>{formatRD(stats.salesCreditCents)}</div>
+            <div className="text-2xl font-semibold" style={{ color: 'rgb(253, 186, 116)' }}>{formatMoney(stats.salesCreditCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.salesCreditCount} facturas</div>
           </CardContent>
         </Card>
@@ -105,7 +106,7 @@ export default async function DashboardPage({
             <TrendingUp className="h-5 w-5 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-blue-500">{formatRD(stats.paymentsTodayCents)}</div>
+            <div className="text-2xl font-semibold text-blue-500">{formatMoney(stats.paymentsTodayCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.paymentsTodayCount} pagos</div>
           </CardContent>
         </Card>
@@ -117,8 +118,8 @@ export default async function DashboardPage({
           <CardContent>
             <div className="text-2xl font-semibold text-orange-500">
               {stats.operatingExpensesTodayCents > 0
-                ? `-${formatRD(stats.operatingExpensesTodayCents)}`
-                : formatRD(stats.operatingExpensesTodayCents)}
+                ? `-${formatMoney(stats.operatingExpensesTodayCents)}`
+                : formatMoney(stats.operatingExpensesTodayCents)}
             </div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.operatingExpensesTodayCount} gastos hoy</div>
           </CardContent>
@@ -129,7 +130,7 @@ export default async function DashboardPage({
             <Wallet className="h-5 w-5 text-red-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-red-600">{formatRD(stats.arOpenCents)}</div>
+            <div className="text-2xl font-semibold text-red-600">{formatMoney(stats.arOpenCents)}</div>
             <div className="mt-1 text-xs text-muted-foreground">{stats.arOpenCount} facturas</div>
           </CardContent>
         </Card>

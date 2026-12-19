@@ -1,3 +1,5 @@
+import { getAccountOperatingCurrency } from "@/lib/account-operating-currency"
+import { parseOperatingAmount } from "@/lib/operating-currency"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { calcDiscountedDocumentTotalsByTaxMode, normalizeDiscountPercentBp } from "@/lib/money"
@@ -168,6 +170,7 @@ export async function PUT(
     if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 })
     }
+    const currency = await getAccountOperatingCurrency(user.accountId)
     const canManageQuotes = await hasPermissionOrLog(user, "canManageQuotes", {
       resourceType: "Quote",
       details: { endpoint: "/api/quotes/[id]", method: "PUT" },
@@ -215,7 +218,7 @@ export async function PUT(
     const items = requestItems.map((item) => ({
       productId: String(item.productId || ""),
       qty: Number(item.qty ?? item.quantity ?? 0),
-      unitPriceCents: Number(item.unitPriceCents ?? item.priceCents ?? Math.round((item.price || 0) * 100)),
+      unitPriceCents: Number(item.unitPriceCents ?? item.priceCents ?? parseOperatingAmount(item.price || 0, currency)),
       wasPriceOverridden: Boolean(item.wasPriceOverridden || false),
     }))
 
@@ -319,7 +322,7 @@ export async function PUT(
         documentSalePricesIncludeItbis,
         discountPercentBp
       )
-      const shippingCents = Number(body.shippingCents ?? (body.shipping ? Math.round(body.shipping * 100) : existing.shippingCents))
+      const shippingCents = Number(body.shippingCents ?? (body.shipping ? parseOperatingAmount(body.shipping, currency) : existing.shippingCents))
       const totalCents = itemsTotalCents + shippingCents
 
       await tx.quoteItem.deleteMany({ where: { quoteId: id } })

@@ -20,6 +20,7 @@ import { sendResendEmail } from "@/lib/resend"
 import { renderSubUserTemporaryCodeEmail } from "@/lib/resend/templates"
 import { randomInt } from "crypto"
 import { setupInitialAccount, SetupError } from "@/lib/initial-account-setup"
+import { OperatingCurrencyError } from "@/lib/account-operating-currency"
 import { getClerkPrimaryEmail } from "@/lib/clerk-email"
 
 function isMetaDebugEnabled() {
@@ -132,7 +133,10 @@ export async function createInitialOwner(formData: FormData) {
   const email = getClerkPrimaryEmail(clerkUser)
 
   try {
-    const result = await setupInitialAccount({ clerkUserId: clerkUser.id, account, businessName, whatsappPhone, email })
+    const result = await setupInitialAccount({
+      clerkUserId: clerkUser.id, account, businessName, whatsappPhone, email,
+      operatingCountry: formData.get("operatingCountry"), operatingCurrency: formData.get("operatingCurrency"),
+    })
 
     await clearSubUserSession()
     const token = await createSubUserSession(account.id, result.owner.id)
@@ -174,6 +178,7 @@ export async function createInitialOwner(formData: FormData) {
   } catch (error) {
     // Un reenvío después del commit debe volver a los perfiles, no dejar el formulario bloqueado.
     if (error instanceof SetupError && error.code === "configured") redirect("/select-user")
+    if (error instanceof OperatingCurrencyError) return { error: error.message }
     console.error("[Initial activation] Error creando owner", error)
     return { error: "No se pudo guardar la configuración. Intenta de nuevo." }
   }
