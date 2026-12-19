@@ -26,6 +26,10 @@ revisión o bloqueo devuelve HTTP 409. El alta por `POST /api/auth/setup` admite
 `operatingCountry` y `operatingCurrency` y devuelve la configuración elegida.
 El alta antigua mantiene el valor predeterminado de República Dominicana y DOP.
 
+En producción, `OPERATING_CURRENCY_SELECTION=false` pausa nuevas selecciones.
+Los importes se guardan como enteros de hasta 2.147.483.647 unidades mínimas,
+el mismo límite de almacenamiento de las versiones anteriores.
+
 ## Integración del cliente
 
 1. Leer la configuración al iniciar sesión, al cambiar de cuenta y al recuperar

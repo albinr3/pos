@@ -14,7 +14,8 @@ type Source = Prisma.AccountGetPayload<{ select: typeof select }>
 type CurrencyDb = Pick<Prisma.TransactionClient, "account">
 
 export function operatingCurrencySelectionEnabled() {
-  return process.env.OPERATING_CURRENCY_SELECTION === "true"
+  // Mantener una forma de pausar el selector sin revertir la migración ni las monedas guardadas.
+  return process.env.OPERATING_CURRENCY_SELECTION !== "false"
 }
 
 export function accountOperatingCurrency(row: Source | null) {

@@ -20,7 +20,10 @@ const headers = {
 }
 
 export function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers })
+  return new NextResponse(null, {
+    status: 204,
+    headers: { ...headers, "X-Operating-Currency-Selection": operatingCurrencySelectionEnabled() ? "enabled" : "disabled" },
+  })
 }
 
 export async function GET(request: NextRequest) {
